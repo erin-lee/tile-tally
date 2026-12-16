@@ -357,8 +357,7 @@
       h('div', { class: 'checker', 'aria-hidden': 'true' }),
       h('div', { class: 'card stack rulescard' },
         dragon('corner'),
-        h('strong', null, 'Rules'),
-        h('div', { class: 'seg' },
+        h('div', { class: 'seg rulesseg' },
           h('button', { class: !rii ? 'on' : '', onclick: function () { if (st.rules !== 'hk') { st.roll = null; st.wall = null; } st.rules = 'hk'; render(); } }, 'Hong Kong', h('span', { class: 'sub' }, 'faan · points')),
           h('button', { class: rii ? 'on' : '', onclick: function () { if (st.rules !== 'riichi') { st.roll = null; st.wall = null; } st.rules = 'riichi'; render(); } }, 'Riichi', h('span', { class: 'sub' }, 'han/fu · 25,000 points'))),
         !rii ? h('div', { class: 'row between' },
@@ -1019,7 +1018,7 @@
     function fold(id, title, hint, count, defOpen, kids) {
       ui.fold = ui.fold || {};
       var open = ui.fold[id] === undefined ? defOpen : ui.fold[id];
-      return h('div', { class: 'sec fold' + (open ? ' open' : '') },
+      return h('div', { class: 'sec fold' + (open ? ' open' : '') + (id === 'yakuman' ? ' gold' : '') },
         h('button', { class: 'foldh', 'aria-expanded': open ? 'true' : 'false', onclick: function () { ui.fold[id] = !open; renderSheetR(); } },
           h('span', { class: 'chev' }, open ? '▾' : '▸'), h('span', { class: 'ft' }, title),
           hint ? h('span', { class: 'pts' }, hint) : null,
@@ -1093,7 +1092,7 @@
           }))));
         });
       }
-      kids.push(fold('yakuman', 'Yakuman', yakumanOn ? 'scores on its own' : 'tap if you have one', inp.yakuman.length, yakumanOn, [
+      kids.push(fold('yakuman', '👑 Yakuman ✨', yakumanOn ? 'scores on its own' : null, inp.yakuman.length, yakumanOn, [
         h('div', { class: 'chips' }, RI.YAKUMAN.map(function (y) {
           var on = inp.yakuman.indexOf(y.id) >= 0;
           var mult = (y.id === 'daisuushii' && G.daisuushiiDouble) ? ' ×2' : '';
