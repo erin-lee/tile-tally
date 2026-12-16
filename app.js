@@ -1016,6 +1016,16 @@
       }));
     }
     function section(title, hint, kids) { return h('div', { class: 'sec' }, h('h3', null, title, hint ? h('span', { class: 'pts' }, hint) : null), kids); }
+    function fold(id, title, hint, count, defOpen, kids) {
+      ui.fold = ui.fold || {};
+      var open = ui.fold[id] === undefined ? defOpen : ui.fold[id];
+      return h('div', { class: 'sec fold' + (open ? ' open' : '') },
+        h('button', { class: 'foldh', 'aria-expanded': open ? 'true' : 'false', onclick: function () { ui.fold[id] = !open; renderSheetR(); } },
+          h('span', { class: 'chev' }, open ? '▾' : '▸'), h('span', { class: 'ft' }, title),
+          hint ? h('span', { class: 'pts' }, hint) : null,
+          count ? h('span', { class: 'cnt' }, count + ' picked') : null),
+        open ? kids : null);
+    }
     function chip(label, sub, on, reason, onclick) {
       return h('button', { class: 'chip' + (on ? ' on' : '') + (reason && !on ? ' dim' : ''), 'aria-pressed': on ? 'true' : 'false',
         onclick: function () { if (!on && reason) toast(reason); else onclick(); } }, label, sub ? h('span', { class: 'sub zh' }, sub) : null);
@@ -1070,18 +1080,20 @@
 
       var yakumanOn = inp.yakuman.length > 0;
       if (!yakumanOn) {
+        kids.push(section('Dora', 'dora + red fives + ura-dora', stepper(inp.dora, 0, 30, function (v) { upd(function (x) { x.input.dora = v; }); }, 'dora')));
         var groups = [['1', '1 han'], ['s', 'Situational · 1 han'], ['2', '2 han'], ['3', '3+ han']];
-        groups.forEach(function (g) {
-          kids.push(section('Yaku — ' + g[1], null, h('div', { class: 'chips' }, RI.YAKU.filter(function (y) { return y.g === g[0]; }).map(function (y) {
+        groups.forEach(function (g, gi) {
+          var ys = RI.YAKU.filter(function (y) { return y.g === g[0]; });
+          var picked = ys.filter(function (y) { return inp.yaku.indexOf(y.id) >= 0; }).length;
+          kids.push(fold('yaku' + g[0], 'Yaku — ' + g[1], null, picked, gi === 0, h('div', { class: 'chips' }, ys.map(function (y) {
             var on = inp.yaku.indexOf(y.id) >= 0;
             var label = y.label + (y.dyn === 'seat' && seatIdx != null ? ' (' + RI.WINDS[seatIdx] + ')' : y.dyn === 'round' ? ' (' + RI.WINDS[ctx.roundWind] + ')' : '');
             var han = y.c + ' han' + (y.o == null ? ' · closed only' : y.o !== y.c ? ' (open ' + y.o + ')' : '');
             return chip(label, (y.en ? y.en + ' · ' : '') + han, on, on ? null : blockedReasonR(function (t) { t.input.yaku.push(y.id); }), function () { upd(function (x) { toggleIn(x.input.yaku, y.id); }); });
           }))));
         });
-        kids.push(section('Dora', 'dora + red fives + ura-dora', stepper(inp.dora, 0, 30, function (v) { upd(function (x) { x.input.dora = v; }); }, 'dora')));
       }
-      kids.push(section('Yakuman', yakumanOn ? 'scores on its own' : 'tap if you have one', [
+      kids.push(fold('yakuman', 'Yakuman', yakumanOn ? 'scores on its own' : 'tap if you have one', inp.yakuman.length, yakumanOn, [
         h('div', { class: 'chips' }, RI.YAKUMAN.map(function (y) {
           var on = inp.yakuman.indexOf(y.id) >= 0;
           var mult = (y.id === 'daisuushii' && G.daisuushiiDouble) ? ' ×2' : '';
