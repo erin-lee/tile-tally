@@ -59,7 +59,215 @@
     else { st.seats = (st.realSeats || ['', '', '', '']).slice(); st.realSeats = null; st.practice = false; }
     st.roll = null; st.wall = null; render();
   }
-  function dragon(cls, red) { return h('img', { class: 'dragon ' + (cls || ''), src: red ? 'icons/dragon.png' : 'icons/dragon-green.png', alt: '', 'aria-hidden': 'true', draggable: 'false' }); }
+
+  /* ---------- Hong Kong hands cheat sheet (full-page modal) ---------- */
+  var CHEAT_HK = [
+    { title: 'Hand type', note: 'Pick the one that fits. A hand is four sets and a pair.', rows: [
+      ['allChow', 'Four chows (runs) and a pair. No pungs.'],
+      ['allPung', 'Four pungs or kongs and a pair.'],
+      ['mixedOne', 'One suit plus honors (winds and dragons).'],
+      ['pureOne', 'One suit only. No honors.'] ] },
+    { title: 'Winds and dragons', note: 'Winds are East, South, West, North. Dragons are Red, Green, White.', rows: [
+      ['seatWind', 'A pung or kong of your own seat wind.'],
+      ['roundWind', 'A pung or kong of the current round wind. Dealer in the East round with an East pung gets both.'],
+      ['dragonPung', 'A pung or kong of any dragon. Each one scores.'],
+      ['minorDragons', 'Two dragon pungs and a pair of the third dragon.'],
+      ['threeGreatDragons', 'Pungs or kongs of all three dragons.'],
+      ['minorWinds', 'Three wind pungs and a pair of the fourth wind.'],
+      ['fourGreatWinds', 'Pungs or kongs of all four winds.', null, 'hot'] ] },
+    { title: 'Flowers', note: 'Seat numbers: East 1, South 2, West 3, North 4.', rows: [
+      ['noFlower', 'You have no flower or season tiles at all.'],
+      ['correctFlower', 'A flower or season whose number matches your seat. Plum or Spring 1, Orchid or Summer 2, Chrysanthemum or Autumn 3, Bamboo or Winter 4. Each scores.'],
+      ['flowerSet', 'All four flowers, or all four seasons. A full set scores as the set, not as a correct flower.'] ] },
+    { title: 'How you won', note: 'Add these on top of the hand.', rows: [
+      ['selfDrawn', 'You drew the winning tile yourself.'],
+      ['allConcealed', 'No exposed sets. Concealed kongs are fine.'],
+      ['lastTile', 'You drew the very last tile of the wall.'],
+      ['lastDiscard', 'You won on the very last discard.'],
+      ['robbingKong', 'You won on the tile someone else added to an exposed pung to make a kong.'],
+      ['kongReplacement', 'You won on the replacement tile drawn after declaring a kong.'] ] },
+    { title: 'Special hands', gold: true, note: 'These score on their own.', rows: [
+      ['sevenFlowers', 'You collect seven flower tiles. Wins at once.'],
+      ['eightFlowers', 'Seven flowers, and the eighth arrives as the replacement tile.', 'Eight flowers'],
+      ['sevenPairs', 'Seven different pairs.'],
+      ['allConcealedPung', 'Four concealed pungs or kongs and a pair.'],
+      ['allHonors', 'Only winds and dragons.'],
+      ['allOnesNines', 'Only ones and nines of the suits. No honors.'],
+      ['fourGreatWinds', 'Pungs or kongs of all four winds.'],
+      ['fourKongs', 'Four kongs and a pair.'],
+      ['nineGates', 'One suit as 1 1 1 2 3 4 5 6 7 8 9 9 9, plus any tile of that suit.'],
+      ['thirteenOrphans', 'One each of the ones and nines of all three suits, the four winds and the three dragons, plus a copy of any one of them.'],
+      ['heaven', 'The dealer wins with the starting hand.'],
+      ['earth', 'A non-dealer wins on the dealer’s first discard.'] ] }
+  ];
+  /* ---------- Riichi hands cheat sheet ---------- */
+  var RII_DESC = {
+    pinfu: 'Four chi and a pair that isn’t yakuhai, won on a two-sided wait.',
+    iipeikou: 'Two identical chi in the same suit.',
+    tanyao: 'Only 2 through 8. No terminals or honors.',
+    yakuhaiSeat: 'Pon or kan of your own seat wind.',
+    yakuhaiRound: 'Pon or kan of the round wind.',
+    yakuhaiWhite: 'Pon or kan of this dragon.',
+    yakuhaiGreen: 'Pon or kan of this dragon.',
+    yakuhaiRed: 'Pon or kan of this dragon.',
+    haitei: 'Win by tsumo on the final tile of the wall.',
+    houtei: 'Win by ron on the final discard.',
+    rinshan: 'Win on the replacement tile you draw.',
+    chankan: 'Win on a tile another player adds to a pon to make a kan.',
+    chiitoitsu: 'Every tile is in a different pair. Always 25 fu.',
+    sanshokuDoujun: 'The same chi in all three suits.',
+    ittsu: '1-2-3, 4-5-6 and 7-8-9 in one suit.',
+    toitoi: 'Four pons or kans and a pair.',
+    sanankou: 'Three pons or kans with no calls on them.',
+    sanshokuDoukou: 'The same pon in all three suits.',
+    sankantsu: 'Three sets declared as kans.',
+    honroutou: 'Every tile is a 1, a 9 or an honor.',
+    shousangen: 'Two dragon pons and a pair of the third dragon.',
+    chanta: 'Includes at least one chi and at least one honor.',
+    honitsu: 'One suit plus honors.',
+    junchan: 'The pair counts too. No honors.',
+    ryanpeikou: 'Two pairs of identical chi. Counts instead of iipeikou.',
+    chinitsu: 'One suit only. No honors.'
+  };
+  var RII_YM_DESC = {
+    kokushi: 'One of each terminal and honor, plus a copy of any one of them.',
+    suuankou: 'Four pons or kans, none of them called.',
+    daisangen: 'Red, green and white dragon pons or kans.',
+    shousuushii: 'Three wind pons and a pair of the fourth wind.',
+    daisuushii: 'East, South, West and North pons or kans.',
+    tsuuiisou: 'Every tile is a wind or a dragon.',
+    chinroutou: 'Only ones and nines. No honors.',
+    ryuuiisou: 'Only green tiles: bamboo 2, 3, 4, 6, 8 and the green dragon.',
+    chuuren: 'One suit as 1 1 1 2 3 4 5 6 7 8 9 9 9, plus any tile of that suit.',
+    suukantsu: 'Four sets declared as kans.',
+    tenhou: 'The dealer wins on the starting hand.',
+    chiihou: 'A non-dealer wins on their first draw, with no calls before it.'
+  };
+  function cheatSettings() {
+    return (S && S.rules === 'riichi' && S.settings) || E.riichi.mergeSettings(ui.keepRules === 'riichi' ? ui.keepSettings : null);
+  }
+  function cheatSticks(G) {
+    var f = function (n) { return Number(n).toLocaleString('en-US'); };
+    var rows = [
+      [10000, 'Big red dot.'],
+      [5000, 'Five red dots.'],
+      [1000, 'One black dot. A riichi bet is one ' + f(G.riichiStick || 1000) + ' stick.'],
+      [100, 'Eight small dots. Each honba counter adds ' + f(G.honbaValue || 300) + ' to the winner.']
+    ];
+    return h('div', { class: 'sec cheatsec' },
+      h('h3', null, 'Point sticks'),
+      h('div', { class: 'small cnote' }, 'Everyone starts with ' + f(G.startPoints || 25000) + ' points. Sticks are marked by their dots.'),
+      h('div', { class: 'cheatrows' }, rows.map(function (r) {
+        var pic = h('div', { class: 'cstick', 'aria-hidden': 'true' }); pic.innerHTML = stickSvg(r[0]);
+        return h('div', { class: 'crow stickrow' }, pic,
+          h('div', null, h('div', { class: 'ctop' }, h('span', { class: 'cname' }, f(r[0]) + ' points')), h('div', { class: 'cdesc' }, r[1])));
+      })));
+  }
+  function cheatRii(G) {
+    var R = E.riichi, f = function (n) { return Number(n).toLocaleString('en-US'); };
+    function c100(n) { return Math.ceil(n / 100 - 1e-9) * 100; }
+    function yrow(y) {
+      var tag = y.o == null ? 'Closed only' : (y.o < y.c ? 'Open: ' + y.o + ' han' : null);
+      return { n: y.label, en: y.en, b: y.c + ' han', v: y.c, t: tag, d: RII_DESC[y.id] };
+    }
+    function ys(g) { return R.YAKU.filter(function (y) { return y.g === g; }).map(yrow); }
+    function lim(name, han, range, extra) {
+      var base = R.basicPoints(han, 30, 0, G).base;
+      return { n: name, b: range, d: 'Dealer ' + f(c100(base * 6)) + ' · others ' + f(c100(base * 4)) + ' on a ron.' + (extra ? ' ' + extra : '') };
+    }
+    var ymBase = R.basicPoints(0, 0, 1, G).base;
+    var limits = [
+      lim('Mangan', 5, '5 han', '4 han at 40 fu or more and 3 han at 70 fu or more also count' + (G.kiriage ? ', and so do 4 han 30 fu and 3 han 60 fu.' : '.')),
+      lim('Haneman', 6, '6–7 han'),
+      lim('Baiman', 8, '8–10 han'),
+      lim('Sanbaiman', 11, G.kazoe ? '11–12 han' : '11+ han'),
+      { n: 'Yakuman', b: G.kazoe ? '13+ han' : 'Hands', d: 'Dealer ' + f(c100(ymBase * 6)) + ' · others ' + f(c100(ymBase * 4)) + ' on a ron.' + (G.kazoe ? ' 13 han or more counts, and so do the hands below.' : ' Only the hands below.') }
+    ];
+    var fuRows = [
+      { n: 'Base', b: '20 fu', d: 'Every hand starts here.' },
+      { n: 'Closed ron', b: '+10 fu', d: 'Win off a discard with a closed hand.' },
+      { n: 'Tsumo', b: '+2 fu', d: 'Win on your own draw. Not added to pinfu.' },
+      { n: 'Yakuhai pair', b: '+2 fu', d: 'A pair of dragons, your seat wind or the round wind.' + (G.doubleWindPair4 ? ' A pair of a wind that is both gives +4.' : '') },
+      { n: 'Tricky wait', b: '+2 fu', d: 'Middle of a run, edge of a run, or a single tile.' },
+      { n: 'Seven pairs', b: '25 fu', d: 'Always 25 fu, with nothing added.' },
+      { n: 'Pinfu', b: '20 / 30 fu', d: 'Tsumo is 20 fu. Ron is 30 fu.' },
+      { n: 'Open hand', b: '30 fu min', d: 'An open hand won by ron that adds up to 20 fu counts as 30.' }
+    ];
+    var setRows = Object.keys(R.SET_FU).map(function (k) { return { n: R.SET_LABEL[k], b: '+' + R.SET_FU[k] + ' fu' }; });
+    return [
+      { title: 'Riichi and winning', note: 'These come from how you play, not the shape of the hand.', rows: [
+        { n: 'Riichi', b: '1 han', v: 1, t: 'Closed only', d: 'Say riichi when one tile from winning with a closed hand, and bet one ' + f(G.riichiStick || 1000) + ' stick.' },
+        { n: 'Ippatsu', b: '1 han', v: 1, d: 'Win within one turn around the table after declaring riichi, with no calls in between.' },
+        { n: 'Double riichi', b: '2 han', v: 2, d: 'Declare riichi on your very first discard, before any call.' },
+        { n: 'Menzen tsumo', b: '1 han', v: 1, t: 'Closed only', en: 'Closed self-draw', d: 'Win on your own draw with a closed hand.' } ] },
+      { title: 'Dora', note: 'Extra han. They only count if the hand already has a yaku.', rows: [
+        { n: 'Dora', b: '+1 han', v: 1, d: 'Each tile that is the next one after the dora indicator. Winds go East, South, West, North, East. Dragons go White, Green, Red, White. 9 goes to 1.' },
+        { n: 'Ura dora', b: '+1 han', v: 1, d: 'The tiles under the dora indicators, turned over after a riichi win.' },
+        { n: 'Red five', b: '+1 han', v: 1, d: 'Each red 5 counts as a dora, if your set has them.' } ] },
+      { title: '1 han', note: 'Open hands keep these unless marked closed only.', rows: ys('1') },
+      { title: 'Situational · 1 han', note: 'Depends on when and how you win.', rows: ys('s') },
+      { title: '2 han', rows: ys('2') },
+      { title: '3 han and up', rows: ys('3') },
+      { title: 'Scoring limits', note: 'Fu stops mattering from mangan up.', rows: limits },
+      { title: 'Fu', note: 'Add the parts, then round up to the next 10.', rows: fuRows },
+      { title: 'Fu for pons and kans', note: 'Terminals and honors are worth double. Closed is worth double open. Kans are worth four pons.', rows: setRows },
+      { title: 'Yakuman', icon: '👑', gold: true, note: 'These score on their own. Dora and other yaku don’t add.', rows: R.YAKUMAN.map(function (y) {
+        var dbl = y.m === 2 && G.daisuushiiDouble !== false;
+        return { n: y.label, en: y.en, b: dbl ? 'Double' : 'Yakuman', t: y.closed ? 'Closed only' : null, d: RII_YM_DESC[y.id] };
+      }) }
+    ];
+  }
+  function cheatCard(sec) {
+    return h('div', { class: 'sec cheatsec' + (sec.gold ? ' gold' : '') },
+      h('h3', null, (sec.gold ? (sec.icon || '🌟') + ' ' : '') + sec.title + (sec.gold ? ' ✨' : '')),
+      sec.note ? h('div', { class: 'small cnote' }, sec.note) : null,
+      h('div', { class: 'cheatrows' }, sec.rows.map(function (r) {
+        var name, badge, desc, tag = null, en = null, val = null, hot = false;
+        if (Array.isArray(r)) {
+          var it = E.ITEMS[r[0]];
+          name = r[2] || it.label; badge = it.pts + (it.pts === 1 ? ' pt' : ' pts'); desc = r[1]; val = it.pts; hot = r[3] === 'hot';
+        } else { name = r.n; badge = r.b; desc = r.d; tag = r.t; en = r.en; val = r.v != null ? r.v : null; }
+        var shade = !sec.gold && val != null ? Math.round((0.55 + 0.45 * Math.min(val, sec.cap || 8) / (sec.cap || 8)) * 100) / 100 : null;
+        return h('div', { class: 'crow' },
+          h('div', { class: 'ctop' },
+            h('span', { class: 'cname' }, name),
+            tag ? h('span', { class: 'ctag' }, tag) : null,
+            h('span', hot ? { class: 'cpts hot' } : shade != null ? { class: 'cpts scaled', style: '--a:' + shade } : { class: 'cpts' }, badge)),
+          desc || en ? h('div', { class: 'cdesc' }, en ? h('span', { class: 'cen' }, en + (desc ? '. ' : '')) : null, desc || null) : null);
+      })));
+  }
+  var cheatFrom = null;
+  function closeCheat() {
+    var el = document.getElementById('cheat'); if (el) el.remove();
+    document.body.style.overflow = '';
+    document.removeEventListener('keydown', cheatKey);
+    if (cheatFrom && document.contains(cheatFrom)) cheatFrom.focus(); cheatFrom = null;
+  }
+  function cheatKey(e) { if (e.key === 'Escape') closeCheat(); }
+  function openCheat(kind) {
+    if (document.getElementById('cheat')) return;
+    cheatFrom = document.activeElement;
+    var rii = kind === 'riichi', G = rii ? cheatSettings() : null;
+    var body = h('div', { class: 'sheet-b' },
+      rii ? cheatSticks(G) : null,
+      h('div', { class: 'small cintro' }, rii ? 'Han add up. You need at least one yaku to win. Dora alone can’t win.' : 'Points add up. A hand needs the minimum set for the game before you can declare it.'),
+      (rii ? cheatRii(G).map(function (x) { x.cap = 6; return x; }) : CHEAT_HK).map(cheatCard));
+    var el = h('div', { class: 'sheet', id: 'cheat', role: 'dialog', 'aria-modal': 'true', 'aria-label': (rii ? 'Riichi' : 'Hong Kong') + ' hands cheat sheet' },
+      h('div', { class: 'sheet-h' }, h('strong', null, '🀄 Hands cheat sheet'), h('button', { class: 'btn small', id: 'cheatclose', onclick: closeCheat }, 'Close')),
+      body);
+    document.body.appendChild(el);
+    document.body.style.overflow = 'hidden';
+    document.addEventListener('keydown', cheatKey);
+    document.getElementById('cheatclose').focus();
+  }
+  function dragon(cls, red, onTap) {
+    var props = { class: 'dragon ' + (cls || '') + (onTap ? ' tappable' : ''), src: red ? 'icons/dragon.png' : 'icons/dragon-green.png', draggable: 'false' };
+    if (onTap) {
+      props.alt = 'Open the hands cheat sheet'; props.role = 'button'; props.tabindex = '0';
+      props.onclick = onTap; props.onkeydown = function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onTap(); } };
+    } else { props.alt = ''; props['aria-hidden'] = 'true'; }
+    return h('img', props);
+  }
   /* ---------- player emoji ---------- */
   var EMOJI_POOL = ['🦊', '🐼', '🐯', '🦁', '🐸', '🐙', '🦄', '🐳', '🦉', '🐧', '🐨', '🐰', '🐻', '🐵', '🦋', '🐢', '🦖', '🐝', '🦀', '🐞', '🦒', '🦩', '🐬', '🦔', '🦥', '🐮', '🐷', '🐔', '🦆', '🦈'];
   var emojiMap = (function () { try { var m = JSON.parse(localStorage.getItem(EMOJI_KEY)); return m && typeof m === 'object' && !Array.isArray(m) ? m : {}; } catch (e) { return {}; } })();
@@ -140,10 +348,11 @@
   }
   function header(R) {
     var st = R.state;
-    return h('div', null,
+    return h('div', { class: 'hdrwrap' },
       h('div', { class: 'hdr' },
         h('small', null, E.WINDS[st.roundWind] + ' round · hand ' + st.handNo)),
-      h('div', { class: 'checker', 'aria-hidden': 'true' }));
+      h('div', { class: 'checker', 'aria-hidden': 'true' }),
+      dragon('mini', false, function () { openCheat('hk'); }));
   }
   function nav() {
     function b(id, label) { return h('button', { class: ui.tab === id ? 'on' : '', 'aria-current': ui.tab === id ? 'page' : null, onclick: function () { ui.tab = id; ui.arch = null; render(); window.scrollTo(0, 0); } }, label); }
@@ -361,7 +570,7 @@
     return h('div', { class: 'stack' },
       h('div', { class: 'checker', 'aria-hidden': 'true' }),
       h('div', { class: 'card stack rulescard' },
-        dragon('corner', rii),
+        dragon('corner', rii, function () { openCheat(rii ? 'riichi' : 'hk'); }),
         h('div', { class: 'seg rulesseg' },
           h('button', { class: !rii ? 'on' : '', onclick: function () { if (st.rules !== 'hk') { st.roll = null; st.wall = null; } st.rules = 'hk'; render(); } }, 'Hong Kong', h('span', { class: 'sub' }, 'faan · points')),
           h('button', { class: rii ? 'on' : '', onclick: function () { if (st.rules !== 'riichi') { st.roll = null; st.wall = null; } st.rules = 'riichi'; render(); } }, 'Riichi', h('span', { class: 'sub' }, 'han/fu · 25,000 points'))),
@@ -849,9 +1058,10 @@
   /* ----- table ----- */
   function headerR(R) {
     var st = R.state;
-    return h('div', null,
+    return h('div', { class: 'hdrwrap' },
       h('div', { class: 'hdr' }, h('small', null, roundLabel(st) + (st.honba ? ' · ' + st.honba + ' honba' : ''))),
-      h('div', { class: 'checker', 'aria-hidden': 'true' }));
+      h('div', { class: 'checker', 'aria-hidden': 'true' }),
+      dragon('mini', true, function () { openCheat('riichi'); }));
   }
   function summaryR(en) {
     if (en.kind === 'draw') return en.rec.drawType === 'abortive' ? 'Abortive draw' : 'Draw';
