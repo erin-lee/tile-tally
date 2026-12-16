@@ -225,3 +225,33 @@ textarea.exp{width:100%;font:12px/1.35 ui-monospace,SFMono-Regular,Menlo,Consola
 .gold .chip.on::before{content:"✨ "}
 .gold .chip.dim{opacity:.5}
 .gold .small{color:#6b4c08}
+
+/* fu helper: pons and kans grid */
+.setgrp{background:var(--gl);border-radius:14px;padding:10px 10px 12px}
+.sgh{font-weight:800;font-size:14px;margin-bottom:6px}
+.sgrid{display:grid;grid-template-columns:auto minmax(0,1fr) minmax(0,1fr);gap:8px 6px;align-items:center}
+.sgc{font-size:12px;font-weight:700;color:var(--mute);text-align:center}
+.sgr{font-size:13px;font-weight:700;padding-right:4px}
+.scell{display:flex;flex-direction:column;align-items:center;gap:2px;min-width:0}
+.sfu{font-size:11px;color:var(--mute)}
+.sgrid .step{gap:2px}
+.sgrid .step .btn{min-width:32px;width:32px;height:32px;padding:0}
+.sgrid .step .sv{min-width:20px;font-size:16px}
+
+.setgrp.pon{background:#e1effd;border:1.5px solid #a9cdf1}
+.setgrp.kan{background:#f0e6fb;border:1.5px solid #cdb3ee}
+.setgrp.pon .sgh{color:#1d4f86}
+.setgrp.kan .sgh{color:#5a2f93}
+.setgrp .sgc,.setgrp .sfu{color:#4c5f73}
+.setgrp .step .btn{background:#fff}
+@media (prefers-color-scheme:dark){
+  .setgrp.pon{background:#16293d;border-color:#2c5380}
+  .setgrp.kan{background:#25193a;border-color:#4d3478}
+  .setgrp.pon .sgh{color:#8cc2f5}
+  .setgrp.kan .sgh{color:#c9a8f5}
+  .setgrp .sgc,.setgrp .sfu{color:#a9b8c9}
+  .setgrp .step .btn{background:var(--card)}
+}
+
+.sec.gold>h3{color:#4a3200;font-size:15px;margin:2px 0 8px;text-shadow:0 1px 0 rgba(255,255,255,.7)}
+.sec.gold>h3 .pts{color:#8a6410}

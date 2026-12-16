@@ -1,7 +1,7 @@
 /* Tile Tally service worker: caches the app so it opens offline. Bump VERSION when files change. */
 var VERSION = 'tile-tally-v2';
 var FILES = ['./', 'index.html', 'style.css', 'engine.js', 'riichi.js', 'app.js', 'manifest.webmanifest',
-  'icons/icon-192.png', 'icons/icon-512.png', 'icons/maskable-512.png', 'icons/apple-touch-icon.png', 'icons/favicon-32.png', 'icons/dragon.png'];
+  'icons/icon-192.png', 'icons/icon-512.png', 'icons/maskable-512.png', 'icons/apple-touch-icon.png', 'icons/favicon-32.png', 'icons/dragon.png', 'icons/dragon-green.png'];
 self.addEventListener('install', function (e) {
   e.waitUntil(caches.open(VERSION).then(function (c) { return c.addAll(FILES); }).then(function () { return self.skipWaiting(); }));
 });

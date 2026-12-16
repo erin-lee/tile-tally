@@ -53,7 +53,7 @@
     else { st.seats = (st.realSeats || ['', '', '', '']).slice(); st.realSeats = null; st.practice = false; }
     st.roll = null; st.wall = null; render();
   }
-  function dragon(cls) { return h('img', { class: 'dragon ' + (cls || ''), src: 'icons/dragon.png', alt: '', 'aria-hidden': 'true', draggable: 'false' }); }
+  function dragon(cls, red) { return h('img', { class: 'dragon ' + (cls || ''), src: red ? 'icons/dragon.png' : 'icons/dragon-green.png', alt: '', 'aria-hidden': 'true', draggable: 'false' }); }
   /* ---------- player emoji ---------- */
   var EMOJI_POOL = ['🦊', '🐼', '🐯', '🦁', '🐸', '🐙', '🦄', '🐳', '🦉', '🐧', '🐨', '🐰', '🐻', '🐵', '🦋', '🐢', '🦖', '🐝', '🦀', '🐞', '🦒', '🦩', '🐬', '🦔', '🦥', '🐮', '🐷', '🐔', '🦆', '🦈'];
   var emojiMap = (function () { try { var m = JSON.parse(localStorage.getItem(EMOJI_KEY)); return m && typeof m === 'object' && !Array.isArray(m) ? m : {}; } catch (e) { return {}; } })();
@@ -353,10 +353,10 @@
       var el = document.getElementById('newp'); if (el && fromAdd) el.focus();
     }
     return h('div', { class: 'stack' },
-      h('div', { class: 'hdr' }, h('h1', null, 'Tile Tally'), h('small', null, rii ? 'Riichi' : 'Hong Kong style')),
+      h('div', { class: 'hdr' }, h('h1', null, 'Tile Tally')),
       h('div', { class: 'checker', 'aria-hidden': 'true' }),
       h('div', { class: 'card stack rulescard' },
-        dragon('corner'),
+        dragon('corner', rii),
         h('div', { class: 'seg rulesseg' },
           h('button', { class: !rii ? 'on' : '', onclick: function () { if (st.rules !== 'hk') { st.roll = null; st.wall = null; } st.rules = 'hk'; render(); } }, 'Hong Kong', h('span', { class: 'sub' }, 'faan · points')),
           h('button', { class: rii ? 'on' : '', onclick: function () { if (st.rules !== 'riichi') { st.roll = null; st.wall = null; } st.rules = 'riichi'; render(); } }, 'Riichi', h('span', { class: 'sub' }, 'han/fu · 25,000 points'))),
@@ -707,7 +707,7 @@
       ]));
 
       if (!inp.sevenFlowers) {
-        kids.push(section('Special hands', null, h('div', { class: 'chips' }, E.SPECIALS.map(function (id) {
+        kids.push(h('div', { class: 'sec gold' }, h('h3', null, '🌟 Special hands ✨', h('span', { class: 'pts' }, 'limit hands')), h('div', { class: 'chips' }, E.SPECIALS.map(function (id) {
           var on = inp.specials.indexOf(id) >= 0;
           return chip(id, on, on ? null : blockedReason(function (t) { t.input.specials.push(id); }), function () {
             upd(function (x) { var a = x.input.specials, k = a.indexOf(id); if (k >= 0) a.splice(k, 1); else a.push(id); });
@@ -842,7 +842,7 @@
   function headerR(R) {
     var st = R.state;
     return h('div', null,
-      h('div', { class: 'hdr' }, h('h1', null, 'Tile Tally'), h('small', null, 'Riichi · ' + roundLabel(st) + (st.honba ? ' · ' + st.honba + ' honba' : ''))),
+      h('div', { class: 'hdr' }, h('h1', null, 'Tile Tally'), h('small', null, roundLabel(st) + (st.honba ? ' · ' + st.honba + ' honba' : ''))),
       h('div', { class: 'checker', 'aria-hidden': 'true' }));
   }
   function summaryR(en) {
@@ -1108,15 +1108,28 @@
         var fuOpts = [{ id: 'auto', label: 'Work it out' }].concat([20, 30, 40, 50, 60, 70, 80, 90, 100, 110].map(function (v) { return { id: String(v), label: String(v) }; }));
         var fi = inp.fuIn, fuKids = [seg(fuOpts, inp.fu === 'auto' ? 'auto' : String(inp.fu), function (v) { upd(function (x) { x.input.fu = v === 'auto' ? 'auto' : Number(v); }); })];
         if (inp.fu === 'auto') {
-          var setRows = Object.keys(RI.SET_FU).map(function (k) {
-            return h('div', { class: 'row between' }, h('span', { class: 'small' }, RI.SET_LABEL[k]), stepper(fi.sets[k] || 0, 0, 4, function (v) { upd(function (x) { x.input.fuIn.sets[k] = v; }); }, RI.SET_LABEL[k]));
-          });
+          function setGrid(title, keys) {
+            function cell(k, nm) {
+              return h('div', { class: 'scell' }, stepper(fi.sets[k] || 0, 0, 4, function (v) { upd(function (x) { x.input.fuIn.sets[k] = v; }); }, nm),
+                h('span', { class: 'sfu' }, '+' + RI.SET_FU[k] + ' fu'));
+            }
+            return h('div', { class: 'setgrp ' + (title === 'Pons' ? 'pon' : 'kan') },
+              h('div', { class: 'sgh' }, title),
+              h('div', { class: 'sgrid' },
+                h('span'), h('span', { class: 'sgc' }, '2–8'), h('span', { class: 'sgc' }, '1, 9, honor'),
+                h('span', { class: 'sgr' }, 'Open'), cell(keys[0], 'open ' + title + ' 2 to 8'), cell(keys[1], 'open ' + title + ' terminal or honor'),
+                h('span', { class: 'sgr' }, 'Closed'), cell(keys[2], 'closed ' + title + ' 2 to 8'), cell(keys[3], 'closed ' + title + ' terminal or honor')));
+          }
+          var setRows = [
+            setGrid('Pons', ['openSimple', 'openTH', 'closedSimple', 'closedTH']),
+            setGrid('Kans', ['openKongSimple', 'openKongTH', 'closedKongSimple', 'closedKongTH'])
+          ];
           fuKids.push(h('div', { class: 'card stack', style: 'margin-top:8px' },
             h('div', null, h('div', { class: 'small', style: 'margin-bottom:4px' }, 'Winning wait'),
               seg([{ id: 'none', label: 'Two-sided / pon wait' }, { id: 'kanchan', label: 'Middle', sub: '+2' }, { id: 'penchan', label: 'Edge', sub: '+2' }, { id: 'tanki', label: 'Pair wait', sub: '+2' }], fi.wait, function (v) { upd(function (x) { x.input.fuIn.wait = v; }); })),
             h('div', null, h('div', { class: 'small', style: 'margin-bottom:4px' }, 'Pair'),
               seg([{ id: 'none', label: 'Plain' }, { id: 'dragon', label: 'Dragon', sub: '+2' }, { id: 'seat', label: 'Seat wind', sub: '+2' }, { id: 'round', label: 'Round wind', sub: '+2' }, { id: 'both', label: 'Seat + round', sub: '+' + (G.doubleWindPair4 ? 4 : 2) }], fi.pair, function (v) { upd(function (x) { x.input.fuIn.pair = v; }); })),
-            h('div', { class: 'stack', style: 'gap:6px' }, h('div', { class: 'small' }, 'Pons and kans (a pon won on a discard counts as open)'), setRows)));
+            h('div', { class: 'stack', style: 'gap:10px' }, h('div', { class: 'small' }, 'Pons and kans (a pon won on a discard counts as open)'), setRows)));
           if (sc && sc.fuParts.length) fuKids.push(h('div', { class: 'note' }, sc.fuParts.map(function (p) { return p[0] + ' ' + p[1]; }).join(' + ') + ' → ' + sc.fu + ' fu'));
         }
         kids.push(section('Fu', sc && sc.han >= 5 ? 'doesn’t matter at 5+ han' : null, fuKids));
