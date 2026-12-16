@@ -641,7 +641,7 @@
       kids.push(section('Winner', null, h('div', { class: 'seg' }, [0, 1, 2, 3].map(function (i) {
         var seat = (i - ctx.dealer + 4) % 4;
         return h('button', { class: d.winner === i ? 'on' : '', onclick: function () { upd(function (x) { x.winner = i; if (x.discarder === i) x.discarder = null; }); } },
-          nm(i), h('span', { class: 'sub' }, E.WINDS[seat] + (seat === 0 ? ' · dealer' : '')));
+          nm(i), h('span', { class: 'sub zh' }, E.WIND_ZH[seat] + (seat === 0 ? ' · 莊 dealer' : '')));
       }))));
       kids.push(section('How', null, seg([{ id: 'discard', label: 'Off a discard' }, { id: 'selfDraw', label: 'Self-draw' }], d.winType, function (v) {
         upd(function (x) {
@@ -676,12 +676,12 @@
           return h('button', { class: 'tile' + (inp.windPungs[i] ? ' on' : ''), 'aria-pressed': inp.windPungs[i] ? 'true' : 'false',
             onclick: function () { upd(function (x) { x.input.windPungs[i] = !x.input.windPungs[i]; fixPair(x); }); } },
             tags.length ? h('span', { class: 'tag' }, tags.join(' + ')) : null,
-            h('span', { class: 'big' }, w.charAt(0)), h('span', { class: 'sub' }, w));
+            h('span', { class: 'big zh' }, E.WIND_ZH[i]), h('span', { class: 'sub' }, w));
         })),
         h('div', { class: 'tiles', style: 'margin-top:6px' }, E.DRAGONS.map(function (g, i) {
           return h('button', { class: 'tile' + (inp.dragonPungs[i] ? ' on' : ''), 'aria-pressed': inp.dragonPungs[i] ? 'true' : 'false',
             onclick: function () { upd(function (x) { x.input.dragonPungs[i] = !x.input.dragonPungs[i]; fixPair(x); }); } },
-            h('span', { class: 'big' }, ['🟥', '🟩', '⬜'][i]), h('span', { class: 'sub' }, g + ' dragon'));
+            h('span', { class: 'big zh' }, E.DRAGON_ZH[i]), h('span', { class: 'sub' }, g));
         })),
         (wc === 3 || dc === 2) ? h('div', { class: 'card', style: 'margin-top:8px' },
           h('div', { class: 'small', style: 'margin-bottom:6px' }, wc === 3 ? 'Is your pair also a wind? (makes Minor winds)' : 'Is your pair also a dragon? (makes Minor dragons)'),
@@ -698,7 +698,8 @@
             var k = t * 4 + i;
             return h('button', { class: 'tile' + (inp.flowers[k] ? ' on' : '') + (seatIdx === i ? ' mine' : ''), 'aria-pressed': inp.flowers[k] ? 'true' : 'false',
               onclick: function () { upd(function (x) { x.input.flowers[k] = !x.input.flowers[k]; if (x.input.flowers.filter(Boolean).length < 7) x.input.sevenFlowers = false; }); } },
-              h('span', { class: 'big' }, String(i + 1)), h('span', { class: 'sub' }, name));
+              h('span', { class: 'num' }, String(i + 1)),
+              h('span', { class: 'big zh' }, row.zh[i]), h('span', { class: 'sub' }, name));
           }));
         }),
         fcount >= 7 ? h('div', { class: 'switch', style: 'margin-top:10px' },
@@ -1045,7 +1046,7 @@
       kids.push(section('Winner', null, h('div', { class: 'seg' }, [0, 1, 2, 3].map(function (i) {
         var seat = (i - ctx.dealer + 4) % 4;
         return h('button', { class: d.winner === i ? 'on' : '', onclick: function () { upd(function (x) { x.winner = i; if (x.discarder === i) x.discarder = null; if (!x.riichiBy[i]) { x.input.doubleRiichi = false; x.input.ippatsu = false; } }); } },
-          nm(i), h('span', { class: 'sub' }, E.WINDS[seat] + (seat === 0 ? ' · dealer' : '')));
+          nm(i), h('span', { class: 'sub zh' }, E.WIND_ZH[seat] + (seat === 0 ? ' · 莊 dealer' : '')));
       }))));
       kids.push(section('How', null, seg([{ id: 'discard', label: 'Ron', sub: 'off a discard' }, { id: 'selfDraw', label: 'Tsumo', sub: 'self-draw' }], d.winType, function (v) {
         upd(function (x) {
