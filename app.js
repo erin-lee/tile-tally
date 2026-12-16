@@ -629,7 +629,7 @@
       var it = E.ITEMS[id];
       return h('button', { class: 'chip' + (on ? ' on' : '') + (reason && !on ? ' dim' : ''), 'aria-pressed': on ? 'true' : 'false',
         onclick: function () { if (!on && reason) toast(reason); else onclick(); } },
-        it.label, h('span', { class: 'sub zh' }, it.zh + ' · ' + it.pts + ' pt' + (it.pts === 1 ? '' : 's')));
+        it.label, h('span', { class: 'sub' }, it.pts + ' pt' + (it.pts === 1 ? '' : 's')));
     }
 
     var kids = [];
@@ -641,9 +641,9 @@
       kids.push(section('Winner', null, h('div', { class: 'seg' }, [0, 1, 2, 3].map(function (i) {
         var seat = (i - ctx.dealer + 4) % 4;
         return h('button', { class: d.winner === i ? 'on' : '', onclick: function () { upd(function (x) { x.winner = i; if (x.discarder === i) x.discarder = null; }); } },
-          nm(i), h('span', { class: 'sub zh' }, E.WIND_ZH[seat] + (seat === 0 ? ' · 莊 dealer' : '')));
+          nm(i), h('span', { class: 'sub' }, E.WINDS[seat] + (seat === 0 ? ' · dealer' : '')));
       }))));
-      kids.push(section('How', null, seg([{ id: 'discard', label: 'Off a discard' }, { id: 'selfDraw', label: 'Self-draw', sub: '自摸' }], d.winType, function (v) {
+      kids.push(section('How', null, seg([{ id: 'discard', label: 'Off a discard' }, { id: 'selfDraw', label: 'Self-draw' }], d.winType, function (v) {
         upd(function (x) {
           x.winType = v;
           if (v === 'selfDraw') { x.discarder = null; x.input.win.lastDiscard = false; x.input.win.robbingKong = false; x.input.specials = x.input.specials.filter(function (i) { return i !== 'earth'; }); }
@@ -657,10 +657,10 @@
       }
 
       kids.push(section('Suits', null, seg([
-        { id: 'mixed', label: 'Mixed suits', sub: '+0' }, { id: 'mixedOne', label: 'Mixed one suit', sub: '混一色 +3' }, { id: 'pureOne', label: 'Pure one suit', sub: '清一色 +7' }
+        { id: 'mixed', label: 'Mixed suits', sub: '+0' }, { id: 'mixedOne', label: 'Mixed one suit', sub: '+3' }, { id: 'pureOne', label: 'Pure one suit', sub: '+7' }
       ], inp.suit, function (v) { upd(function (x) { x.input.suit = v; }); })));
       kids.push(section('Sets', null, seg([
-        { id: 'mixed', label: 'Chows & pungs', sub: '+0' }, { id: 'chow', label: 'All chow', sub: '平糊 +1' }, { id: 'pung', label: 'All pung', sub: '對對糊 +3' }
+        { id: 'mixed', label: 'Chows & pungs', sub: '+0' }, { id: 'chow', label: 'All chow', sub: '+1' }, { id: 'pung', label: 'All pung', sub: '+3' }
       ], inp.sets, function (v) { upd(function (x) { x.input.sets = v; }); })));
 
       // honors
@@ -676,12 +676,12 @@
           return h('button', { class: 'tile' + (inp.windPungs[i] ? ' on' : ''), 'aria-pressed': inp.windPungs[i] ? 'true' : 'false',
             onclick: function () { upd(function (x) { x.input.windPungs[i] = !x.input.windPungs[i]; fixPair(x); }); } },
             tags.length ? h('span', { class: 'tag' }, tags.join(' + ')) : null,
-            h('span', { class: 'big zh' }, E.WIND_ZH[i]), h('span', { class: 'sub' }, w));
+            h('span', { class: 'big' }, w.charAt(0)), h('span', { class: 'sub' }, w));
         })),
         h('div', { class: 'tiles', style: 'margin-top:6px' }, E.DRAGONS.map(function (g, i) {
           return h('button', { class: 'tile' + (inp.dragonPungs[i] ? ' on' : ''), 'aria-pressed': inp.dragonPungs[i] ? 'true' : 'false',
             onclick: function () { upd(function (x) { x.input.dragonPungs[i] = !x.input.dragonPungs[i]; fixPair(x); }); } },
-            h('span', { class: 'big zh' }, E.DRAGON_ZH[i]), h('span', { class: 'sub' }, g));
+            h('span', { class: 'big' }, ['🟥', '🟩', '⬜'][i]), h('span', { class: 'sub' }, g + ' dragon'));
         })),
         (wc === 3 || dc === 2) ? h('div', { class: 'card', style: 'margin-top:8px' },
           h('div', { class: 'small', style: 'margin-bottom:6px' }, wc === 3 ? 'Is your pair also a wind? (makes Minor winds)' : 'Is your pair also a dragon? (makes Minor dragons)'),
@@ -698,8 +698,7 @@
             var k = t * 4 + i;
             return h('button', { class: 'tile' + (inp.flowers[k] ? ' on' : '') + (seatIdx === i ? ' mine' : ''), 'aria-pressed': inp.flowers[k] ? 'true' : 'false',
               onclick: function () { upd(function (x) { x.input.flowers[k] = !x.input.flowers[k]; if (x.input.flowers.filter(Boolean).length < 7) x.input.sevenFlowers = false; }); } },
-              h('span', { class: 'num' }, String(i + 1)),
-              h('span', { class: 'big zh' }, row.zh[i]), h('span', { class: 'sub' }, name));
+              h('span', { class: 'big' }, String(i + 1)), h('span', { class: 'sub' }, name));
           }));
         }),
         fcount >= 7 ? h('div', { class: 'switch', style: 'margin-top:10px' },
@@ -1033,7 +1032,7 @@
     })));
 
     if (d.type === 'draw') {
-      kids.push(section('Type of draw', null, seg([{ id: 'exhaustive', label: 'Wall ran out', sub: 'ryuukyoku 流局' }, { id: 'abortive', label: 'Abortive', sub: 'no payment' }], d.drawType, function (v) { upd(function (x) { x.drawType = v; }); })));
+      kids.push(section('Type of draw', null, seg([{ id: 'exhaustive', label: 'Wall ran out', sub: 'ryuukyoku' }, { id: 'abortive', label: 'Abortive', sub: 'no payment' }], d.drawType, function (v) { upd(function (x) { x.drawType = v; }); })));
       kids.push(riichiSection);
       if (d.drawType === 'exhaustive') {
         kids.push(section('Tenpai at the end', 'players in riichi count automatically', h('div', { class: 'seg' }, [0, 1, 2, 3].map(function (i) {
@@ -1046,7 +1045,7 @@
       kids.push(section('Winner', null, h('div', { class: 'seg' }, [0, 1, 2, 3].map(function (i) {
         var seat = (i - ctx.dealer + 4) % 4;
         return h('button', { class: d.winner === i ? 'on' : '', onclick: function () { upd(function (x) { x.winner = i; if (x.discarder === i) x.discarder = null; if (!x.riichiBy[i]) { x.input.doubleRiichi = false; x.input.ippatsu = false; } }); } },
-          nm(i), h('span', { class: 'sub zh' }, E.WIND_ZH[seat] + (seat === 0 ? ' · 莊 dealer' : '')));
+          nm(i), h('span', { class: 'sub' }, E.WINDS[seat] + (seat === 0 ? ' · dealer' : '')));
       }))));
       kids.push(section('How', null, seg([{ id: 'discard', label: 'Ron', sub: 'off a discard' }, { id: 'selfDraw', label: 'Tsumo', sub: 'self-draw' }], d.winType, function (v) {
         upd(function (x) {
@@ -1063,8 +1062,8 @@
       kids.push(riichiSection);
       if (declared) {
         kids.push(h('div', { class: 'chips', style: 'margin-top:8px' },
-          chip('Double riichi', '雙立直 · 2 han', inp.doubleRiichi, null, function () { upd(function (x) { x.input.doubleRiichi = !x.input.doubleRiichi; }); }),
-          chip('Ippatsu', '一發 · 1 han', inp.ippatsu, null, function () { upd(function (x) { x.input.ippatsu = !x.input.ippatsu; }); })));
+          chip('Double riichi', '2 han', inp.doubleRiichi, null, function () { upd(function (x) { x.input.doubleRiichi = !x.input.doubleRiichi; }); }),
+          chip('Ippatsu', '1 han', inp.ippatsu, null, function () { upd(function (x) { x.input.ippatsu = !x.input.ippatsu; }); })));
       }
       kids.push(section('Hand', null, seg([{ id: 'closed', label: 'Closed', sub: 'no calls (closed kans ok)' }, { id: 'open', label: 'Open', sub: 'called a chi, pon or kan' }], inp.open ? 'open' : 'closed', function (v) { upd(function (x) { x.input.open = v === 'open'; }); })));
 
@@ -1076,7 +1075,7 @@
             var on = inp.yaku.indexOf(y.id) >= 0;
             var label = y.label + (y.dyn === 'seat' && seatIdx != null ? ' (' + RI.WINDS[seatIdx] + ')' : y.dyn === 'round' ? ' (' + RI.WINDS[ctx.roundWind] + ')' : '');
             var han = y.c + ' han' + (y.o == null ? ' · closed only' : y.o !== y.c ? ' (open ' + y.o + ')' : '');
-            return chip(label, (y.en ? y.en + ' · ' : '') + y.jp + ' · ' + han, on, on ? null : blockedReasonR(function (t) { t.input.yaku.push(y.id); }), function () { upd(function (x) { toggleIn(x.input.yaku, y.id); }); });
+            return chip(label, (y.en ? y.en + ' · ' : '') + han, on, on ? null : blockedReasonR(function (t) { t.input.yaku.push(y.id); }), function () { upd(function (x) { toggleIn(x.input.yaku, y.id); }); });
           }))));
         });
         kids.push(section('Dora', 'dora + red fives + ura-dora', stepper(inp.dora, 0, 30, function (v) { upd(function (x) { x.input.dora = v; }); }, 'dora')));
@@ -1085,7 +1084,7 @@
         h('div', { class: 'chips' }, RI.YAKUMAN.map(function (y) {
           var on = inp.yakuman.indexOf(y.id) >= 0;
           var mult = (y.id === 'daisuushii' && G.daisuushiiDouble) ? ' ×2' : '';
-          return chip(y.label, (y.en ? y.en + ' · ' : '') + y.jp + ' · yakuman' + mult, on, on ? null : blockedReasonR(function (t) { t.input.yakuman.push(y.id); }), function () { upd(function (x) { toggleIn(x.input.yakuman, y.id); if (!x.input.yakuman.length) x.input.extraYakuman = 0; }); });
+          return chip(y.label, (y.en ? y.en + ' · ' : '') + 'yakuman' + mult, on, on ? null : blockedReasonR(function (t) { t.input.yakuman.push(y.id); }), function () { upd(function (x) { toggleIn(x.input.yakuman, y.id); if (!x.input.yakuman.length) x.input.extraYakuman = 0; }); });
         })),
         yakumanOn ? h('div', { class: 'row between', style: 'margin-top:8px' }, h('span', { class: 'small' }, 'Extra yakuman multiples (double-yakuman cases)'),
           stepper(inp.extraYakuman, 0, 3, function (v) { upd(function (x) { x.input.extraYakuman = v; }); }, 'extra yakuman')) : null
