@@ -1,0 +1,1372 @@
+/* Tile Tally — UI */
+(function () {
+  'use strict';
+  var E = window.MJ;
+  var KEY = 'faantally.session.v1';
+  var ROSTER_KEY = 'faantally.roster.v1';
+  var LAST_KEY = 'faantally.lastseats.v1';
+  var EMOJI_KEY = 'faantally.emoji.v1';
+  var MODE_KEY = 'faantally.rollmode.v1';
+  var S = load();
+  var roster = loadRoster();
+  if (!roster.length && S) { roster = S.players.slice(); saveRoster(); }
+  var ui = { tab: 'table', sheet: null, confirm: null, setup: null, installEvt: null, copied: false };
+
+  /* ---------- helpers ---------- */
+  function h(tag, props) {
+    var el = document.createElement(tag), kids = Array.prototype.slice.call(arguments, 2);
+    for (var k in (props || {})) {
+      var v = props[k];
+      if (v == null || v === false) continue;
+      if (k === 'class') el.className = v;
+      else if (k.slice(0, 2) === 'on') el.addEventListener(k.slice(2).toLowerCase(), v);
+      else if (k === 'value' || k === 'checked' || k === 'disabled') el[k] = v;
+      else el.setAttribute(k, v === true ? '' : v);
+    }
+    (function add(list) {
+      list.forEach(function (c) {
+        if (c == null || c === false) return;
+        if (Array.isArray(c)) return add(c);
+        el.append(c.nodeType ? c : document.createTextNode(String(c)));
+      });
+    })(kids);
+    return el;
+  }
+  function uid() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 7); }
+  /* ---------- practice games: random artist names, nothing saved ---------- */
+  var ARTISTS = ['Frida Kahlo', 'Georgia O’Keeffe', 'Mary Cassatt', 'Berthe Morisot', 'Hilma af Klint', 'Lempicka', 'Vigée Le Brun', 'Gentileschi', 'Lee Krasner', 'Frankenthaler', 'Joan Mitchell', 'Agnes Martin',
+    'Yayoi Kusama', 'Paula Rego', 'Alma Thomas', 'Faith Ringgold', 'Jenny Saville', 'Cecily Brown', 'Marlene Dumas', 'Kara Walker', 'Amrita Sher-Gil', 'Remedios Varo', 'Carrington', 'Dorothea Tanning',
+    'Anguissola', 'Rosa Bonheur', 'Judith Leyster', 'Rachel Ruysch', 'Kauffman', 'Suzanne Valadon', 'Gabriele Münter', 'Sonia Delaunay', 'Goncharova', 'Lavinia Fontana', 'Clara Peeters', 'Emily Carr',
+    'Grace Hartigan', 'de Kooning', 'Joan Brown', 'Vanessa Bell', 'Gwen John', 'Laura Knight', 'Bridget Riley', 'Amy Sherald', 'Yiadom-Boakye', 'Akunyili Crosby', 'Kngwarreye', 'Maria Prymachenko'];
+  function isArtist(n) { return ARTISTS.indexOf(n) >= 0; }
+  function artistSeats(seats, reroll) {
+    var out = seats.slice(), taken = out.filter(function (n, i) { return n && !(reroll && isArtist(n)); });
+    var pool = ARTISTS.filter(function (n) { return taken.indexOf(n) < 0; });
+    for (var i = 0; i < 4; i++) {
+      if (out[i] && !(reroll && isArtist(out[i]))) continue;
+      var k = Math.floor(Math.random() * pool.length); out[i] = pool.splice(k, 1)[0];
+    }
+    return out;
+  }
+  function setPractice(st, on) {
+    if (on) { st.realSeats = st.seats.slice(); st.seats = artistSeats(['', '', '', ''], false); st.practice = true; }
+    else { st.seats = (st.realSeats || ['', '', '', '']).slice(); st.realSeats = null; st.practice = false; }
+    st.roll = null; st.wall = null; render();
+  }
+  function dragon(cls) { return h('img', { class: 'dragon ' + (cls || ''), src: 'icons/dragon.png', alt: '', 'aria-hidden': 'true', draggable: 'false' }); }
+  /* ---------- player emoji ---------- */
+  var EMOJI_POOL = ['🦊', '🐼', '🐯', '🦁', '🐸', '🐙', '🦄', '🐳', '🦉', '🐧', '🐨', '🐰', '🐻', '🐵', '🦋', '🐢', '🦖', '🐝', '🦀', '🐞', '🦒', '🦩', '🐬', '🦔', '🦥', '🐮', '🐷', '🐔', '🦆', '🦈'];
+  var emojiMap = (function () { try { var m = JSON.parse(localStorage.getItem(EMOJI_KEY)); return m && typeof m === 'object' && !Array.isArray(m) ? m : {}; } catch (e) { return {}; } })();
+  function saveEmoji() { try { localStorage.setItem(EMOJI_KEY, JSON.stringify(emojiMap)); } catch (e) { /* ignore */ } }
+  var tmpEmoji = {};
+  function pickEmoji(exclude) {
+    var free = EMOJI_POOL.filter(function (e) { return Object.keys(emojiMap).every(function (k) { return emojiMap[k] !== e; }) && Object.keys(tmpEmoji).every(function (k) { return tmpEmoji[k] !== e; }) && e !== exclude; });
+    if (!free.length) free = EMOJI_POOL.filter(function (e) { return e !== exclude; });
+    return free[Math.floor(Math.random() * free.length)];
+  }
+  function emojiFor(name) {
+    var k = String(name || '').toLowerCase();
+    if (!k) return '';
+    if (emojiMap[k]) return emojiMap[k];
+    if (isArtist(name) && roster.indexOf(name) < 0) { if (!tmpEmoji[k]) tmpEmoji[k] = pickEmoji(); return tmpEmoji[k]; }
+    emojiMap[k] = pickEmoji(); saveEmoji();
+    return emojiMap[k];
+  }
+  function rerollEmoji(name) { emojiMap[String(name).toLowerCase()] = pickEmoji(emojiMap[String(name).toLowerCase()]); saveEmoji(); }
+  function pe(name) { return name ? emojiFor(name) + ' ' + name : ''; }
+  function nm(i) { return S && S.players[i] ? pe(S.players[i]) : 'Player ' + (i + 1); }
+  function money(v, signed, cur) {
+    cur = '$'; // the currency is always dollars
+    var a = Math.abs(v), s = a.toFixed(2).replace(/\.00$/, '').replace(/(\.\d)0$/, '$1');
+    var sign = v > 0.004 ? (signed ? '+' : '') : v < -0.004 ? '−' : '';
+    return sign + cur + s;
+  }
+  function hkAmt(v, signed, unit, sess) {
+    var SS = sess || S;
+    if (SS && SS.settings.useMoney) return money(v, signed, SS.settings.currency);
+    var a = Math.abs(v), t = a.toFixed(2).replace(/\.00$/, '').replace(/(\.\d)0$/, '$1');
+    return (v > 0.004 ? (signed ? '+' : '') : v < -0.004 ? '−' : '') + t + (unit ? ' pts' : '');
+  }
+  function cls(v) { return v > 0.004 ? 'pos' : v < -0.004 ? 'neg' : 'zero'; }
+  function toast(msg) {
+    var host = document.getElementById('toast-host');
+    host.replaceChildren(h('div', { class: 'toast', role: 'status' }, msg));
+    clearTimeout(toast.t);
+    toast.t = setTimeout(function () { host.replaceChildren(); }, 2800);
+  }
+
+  /* ---------- storage ---------- */
+  function load() {
+    try {
+      var raw = localStorage.getItem(KEY);
+      if (!raw) return null;
+      var s = JSON.parse(raw);
+      if (!s || !Array.isArray(s.players) || !Array.isArray(s.hands)) return null;
+      s.rules = s.rules === 'riichi' ? 'riichi' : 'hk';
+      if (s.rules === 'hk' && s.settings && s.settings.useMoney === undefined) s.settings.useMoney = true;
+      var mg = s.rules === 'riichi' ? E.riichi.mergeSettings : E.mergeSettings;
+      s.settings = mg(s.settings);
+      s.hands.forEach(function (r) { if (r.type !== 'newMatch' && r.type !== 'end') r.settings = mg(r.settings); });
+      return s;
+    } catch (e) { return null; }
+  }
+  function save() { if (S && S.practice) return; try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { /* storage unavailable: still works this visit */ } }
+
+  /* ---------- root render ---------- */
+  function replayAny() { return S.rules === 'riichi' ? E.riichi.replay(S) : E.replay(S); }
+  function applyTheme() {
+    var r = S ? S.rules === 'riichi' : !!(ui.setup && ui.setup.rules === 'riichi');
+    document.body.classList.toggle('riichi', r);
+    var m = document.querySelector('meta[name="theme-color"]'); if (m) m.setAttribute('content', r ? '#ff2d95' : '#2fb34e');
+  }
+  function render() {
+    applyTheme();
+    var y = window.scrollY, app = document.getElementById('app');
+    app.replaceChildren();
+    if (!S) app.append(ui.tab === 'history' || ui.tab === 'settings' ? viewNoGame(ui.tab) : viewSetup(), nav());
+    else {
+      var R = replayAny();
+      var rii = S.rules === 'riichi';
+      app.append(rii ? headerR(R) : header(R),
+        ui.tab === 'table' ? (rii ? viewTableR(R) : viewTable(R)) : ui.tab === 'history' ? ((ui.arch && viewArchive(ui.arch)) || (rii ? viewHistoryR(R) : viewHistory(R))) : viewSettings(R), nav());
+    }
+    window.scrollTo(0, y);
+  }
+  function header(R) {
+    var st = R.state;
+    return h('div', null,
+      h('div', { class: 'hdr' },
+        h('h1', null, 'Tile Tally'),
+        h('small', null, E.WINDS[st.roundWind] + ' round · hand ' + st.handNo)),
+      h('div', { class: 'checker', 'aria-hidden': 'true' }));
+  }
+  function nav() {
+    function b(id, label) { return h('button', { class: ui.tab === id ? 'on' : '', 'aria-current': ui.tab === id ? 'page' : null, onclick: function () { ui.tab = id; ui.arch = null; render(); window.scrollTo(0, 0); } }, label); }
+    return h('nav', { class: 'nav' }, h('div', null, b('table', S ? 'Table' : 'Setup'), b('history', 'History'), b('settings', 'Settings')));
+  }
+
+  /* ---------- player list (roster) ---------- */
+  function loadRoster() {
+    try {
+      var r = JSON.parse(localStorage.getItem(ROSTER_KEY));
+      if (Array.isArray(r)) return r.filter(function (n) { return typeof n === 'string' && n; });
+    } catch (e) { /* none saved */ }
+    return [];
+  }
+  function lastSeats() {
+    try { var a = JSON.parse(localStorage.getItem(LAST_KEY)); if (Array.isArray(a) && a.length === 4 && a.every(function (n) { return typeof n === 'string' && n; })) return a; } catch (e) { /* ignore */ }
+    return null;
+  }
+  function saveRoster() { try { localStorage.setItem(ROSTER_KEY, JSON.stringify(roster)); } catch (e) { /* ignore */ } }
+  function addPlayer(raw) {
+    var name = String(raw || '').replace(/\s+/g, ' ').trim().slice(0, 16);
+    if (!name) return null;
+    var ex = roster.filter(function (n) { return n.toLowerCase() === name.toLowerCase(); })[0];
+    if (ex) return { name: ex, dup: true };
+    roster.push(name); saveRoster(); emojiFor(name);
+    return { name: name, dup: false };
+  }
+  // seated: array of names in seats (setup) or null (settings). onPick(name): tap a name to seat/unseat.
+  function rosterEditor(seated, onPick) {
+    var input = h('input', { type: 'text', id: 'newp', maxlength: 16, placeholder: 'Add a player', autocomplete: 'off', enterkeyhint: 'done',
+      'aria-label': 'New player name', onkeydown: function (e) { if (e.key === 'Enter') { e.preventDefault(); add(); } } });
+    function refocus() { var el = document.getElementById('newp'); if (el) el.focus(); }
+    function add() {
+      var r = addPlayer(input.value);
+      if (!r) return;
+      if (r.dup) toast(r.name + ' is already in your list.');
+      if (onPick && seated.indexOf(r.name) < 0) { onPick(r.name, true); } else render();
+      refocus();
+    }
+    function remove(name) {
+      roster = roster.filter(function (n) { return n !== name; }); saveRoster();
+      if (seated) { var k = seated.indexOf(name); if (k >= 0) { seated[k] = ''; if (ui.setup) ui.setup.roll = null; } }
+      render();
+    }
+    return h('div', { class: 'stack' },
+      roster.length
+        ? h('div', { class: 'chips' }, roster.map(function (name) {
+          var on = seated && seated.indexOf(name) >= 0;
+          return h('span', { class: 'rchip' + (on ? ' on' : '') },
+            h('button', { class: 'remoji', title: 'Tap to change emoji', 'aria-label': 'Change emoji for ' + name, onclick: function () { rerollEmoji(name); render(); } }, emojiFor(name)),
+            onPick ? h('button', { class: 'rname', 'aria-pressed': on ? 'true' : 'false', onclick: function () { onPick(name); } }, name) : h('span', { class: 'rname' }, name),
+            h('button', { class: 'rdel', 'aria-label': 'Remove ' + name + ' from the list', onclick: function () { remove(name); } }, '×'));
+        }))
+        : h('div', { class: 'note' }, 'No players yet. Add the people you play with — they’re saved for next time.'),
+      h('div', { class: 'row' }, input, h('button', { class: 'btn', onclick: add }, 'Add')));
+  }
+
+  /* ---------- dice + wall ---------- */
+  var PIPS = { 1: [4], 2: [0, 8], 3: [0, 4, 8], 4: [0, 2, 6, 8], 5: [0, 2, 4, 6, 8], 6: [0, 2, 3, 5, 6, 8] };
+  function dieEl(v, idle, r) {
+    var d = h('div', { class: 'die' + (idle ? ' idle' : ''), 'data-v': String(v), style: '--r:' + (r || 0) + 'deg' });
+    for (var j = 0; j < 9; j++) d.append(h('i', { class: PIPS[v].indexOf(j) >= 0 ? 'on' : '' }));
+    return d;
+  }
+  function setFace(d, v) { d.setAttribute('data-v', String(v)); [].forEach.call(d.children, function (c, j) { c.className = PIPS[v].indexOf(j) >= 0 ? 'on' : ''; }); }
+  function trayEl(kind, vals, tilts, n) {
+    var t = h('div', { class: 'tray', id: 'tray-' + kind, role: 'img', 'aria-label': vals ? 'Dice showing ' + vals.join(', ') : (n === 2 ? 'Two' : 'Three') + ' dice' });
+    for (var i = 0; i < n; i++) t.append(dieEl(vals ? vals[i] : [2, 5, 3][i], !vals, tilts ? tilts[i] : 0));
+    return t;
+  }
+  function animateRoll(kind, final, done) {
+    var tray = document.getElementById('tray-' + kind);
+    if (!tray || (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches)) { done(); return; }
+    var dice = [].slice.call(tray.querySelectorAll('.die'));
+    dice.forEach(function (d, i) { d.classList.remove('idle'); d.style.animationDelay = (i * 80) + 'ms'; d.classList.add('rolling'); });
+    var tick = setInterval(function () { dice.forEach(function (d) { setFace(d, 1 + Math.floor(Math.random() * 6)); }); }, 85);
+    setTimeout(function () { clearInterval(tick); dice.forEach(function (d, i) { setFace(d, final[i]); }); }, 1000);
+    setTimeout(done, 1450);
+  }
+  function rollModes() {
+    if (!ui.rollModes) {
+      var m = { dealer: 'app', wall: 'app' };
+      try {
+        var raw = localStorage.getItem(MODE_KEY);
+        if (raw === 'manual') m = { dealer: 'manual', wall: 'manual' };
+        else if (raw && raw.charAt(0) === '{') { var o = JSON.parse(raw); if (o.dealer === 'manual') m.dealer = 'manual'; if (o.wall === 'manual') m.wall = 'manual'; }
+      } catch (e) { /* ignore */ }
+      ui.rollModes = m;
+    }
+    return ui.rollModes;
+  }
+  function rollMode(kind) { return rollModes()[kind === 'dealer' ? 'dealer' : 'wall']; }
+  function setRollMode(kind, m) { rollModes()[kind === 'dealer' ? 'dealer' : 'wall'] = m; try { localStorage.setItem(MODE_KEY, JSON.stringify(ui.rollModes)); } catch (e) { /* ignore */ } render(); }
+  function doRoll(kind, st) {
+    if (ui.rolling || !st || !st.seats.every(Boolean)) return;
+    var rnd = function () { return 1 + Math.floor(Math.random() * 6); };
+    var nd = st.rules === 'riichi' ? 2 : 3, d = [], r = [], sum = 0;
+    for (var q = 0; q < nd; q++) { d.push(rnd()); r.push(Math.round(Math.random() * 20 - 10)); sum += d[q]; }
+    ui.rolling = true;
+    [].forEach.call(document.querySelectorAll('.card .btn.small'), function (b) { if (/^Roll/.test(b.textContent)) b.disabled = true; });
+    animateRoll(kind, d, function () {
+      ui.rolling = false;
+      if (ui.setup !== st && ui.tw !== st) return;
+      if (kind === 'dealer') { st.dealer = (sum - 1) % 4; st.roll = { d: d, sum: sum, r: r }; st.wall = null; }
+      else st.wall = { d: d, sum: sum, r: r };
+      render();
+    });
+  }
+  /* a physical roll: the person types in the total, the app works out the seat or the cut */
+  function enterTotal(kind, st, sum) {
+    if (kind === 'dealer') { st.dealer = (sum - 1) % 4; st.roll = { d: null, sum: sum, manual: true }; st.wall = null; }
+    else st.wall = { d: null, sum: sum, manual: true };
+    render();
+  }
+  function modeSeg(kind) {
+    var m = rollMode(kind);
+    return h('div', { class: 'seg two', role: 'group', 'aria-label': 'How the dice are rolled' },
+      h('button', { class: m === 'app' ? 'on' : '', 'aria-pressed': m === 'app' ? 'true' : 'false', onclick: function () { setRollMode(kind, 'app'); } }, '🎲 Roll in app'),
+      h('button', { class: m === 'manual' ? 'on' : '', 'aria-pressed': m === 'manual' ? 'true' : 'false', onclick: function () { setRollMode(kind, 'manual'); } }, '✍️ I rolled real dice'));
+  }
+  /* either the in-app tray + button, or a grid of totals to tap */
+  function diceBlock(kind, st, full) {
+    var rii = st.rules === 'riichi', nd = rii ? 2 : 3, ndw = rii ? 'two' : 'three', cur = st[kind === 'dealer' ? 'roll' : 'wall'];
+    if (rollMode(kind) === 'manual') {
+      var tot = []; for (var t = nd; t <= nd * 6; t++) tot.push(t);
+      return h('div', { class: 'stack', style: 'gap:8px' },
+        h('div', { class: 'small mute' }, 'Add up your ' + ndw + ' dice and tap the total.'),
+        h('div', { class: 'totals', role: 'group', 'aria-label': 'Dice total' }, tot.map(function (t) {
+          return h('button', { class: cur && cur.sum === t ? 'on' : '', 'aria-pressed': cur && cur.sum === t ? 'true' : 'false', disabled: !full, onclick: function () { enterTotal(kind, st, t); } }, String(t));
+        })));
+    }
+    return h('div', { class: 'stack', style: 'gap:8px' },
+      trayEl(kind, cur && cur.d, cur && cur.r, nd),
+      h('div', { class: 'row' }, h('button', { class: 'btn small', disabled: !full, onclick: function () { doRoll(kind, st); } }, cur ? 'Roll again' : (kind === 'dealer' ? 'Roll ' + ndw + ' dice' : 'Roll for the wall'))));
+  }
+  /* the wall cut: used on the setup screen and, every hand, on the Table tab */
+  function wallCard(st, full, intro) {
+    var rii = st.rules === 'riichi';
+    return h('div', { class: 'card stack' },
+      h('strong', null, '✂ Cut the wall'),
+      h('div', { class: 'note', style: 'margin-top:0' }, intro),
+      modeSeg('wall'),
+      diceBlock('wall', st, full),
+      st.wall && full ? wallView(st, rii) : null);
+  }
+  /* wall-cut state for the Table tab; a new one each hand */
+  function tableCtx(dealer) {
+    var key = S.hands.length + ':' + dealer;
+    if (!ui.tw || ui.tw.key !== key) { ui.tw = { key: key, seats: S.players, dealer: dealer, rules: S.rules, wall: null, open: false }; }
+    return ui.tw;
+  }
+  function wallEntry(dealer) {
+    var tw = tableCtx(dealer);
+    if (!tw.open) return h('button', { class: 'btn', onclick: function () { tw.open = true; render(); } }, '✂ Cut the wall');
+    return h('div', { class: 'stack' },
+      wallCard(tw, true, pe(S.players[dealer]) + ' is dealer (seat 1). The total of the dice picks whose wall is opened and how many stacks to count.'),
+      h('button', { class: 'btn small', onclick: function () { tw.open = false; render(); } }, 'Close'));
+  }
+  function esc(t) { return String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
+  function wallView(st, rii) {
+    var N = rii ? 17 : 18, sum = st.wall.sum, from = 'right';
+    var owner = (st.dealer + sum - 1) % 4, spill = sum > N, c1 = Math.min(sum, N), c2 = sum - N;
+    var spillSeat = from === 'right' ? (owner + 3) % 4 : (owner + 1) % 4;
+    var marks = {}; marks[owner] = c1; if (spill) marks[spillSeat] = c2;
+    var cutSeat = spill ? spillSeat : owner, cutK = spill ? c2 : c1;
+    var step = 11, w = 9, C = 190, Y0 = 293, tot = N * step - 2, x0 = C - tot / 2, ang = [0, -90, -180, -270], svg = '', i, k;
+    for (i = 0; i < 4; i++) {
+      svg += '<g transform="rotate(' + ang[i] + ' ' + C + ' ' + C + ')">';
+      for (k = 1; k <= N; k++) {
+        var x = from === 'right' ? x0 + (N - k) * step : x0 + (k - 1) * step;
+        svg += '<rect class="' + (marks[i] && k <= marks[i] ? 'wh' : 'ws') + '" x="' + x + '" y="' + Y0 + '" width="' + w + '" height="10" rx="2"/>';
+      }
+      if (i === cutSeat) {
+        var bx = from === 'right' ? x0 + (N - cutK) * step - 1 : x0 + cutK * step - 1, dir = from === 'right' ? -1 : 1, ay = Y0 - 14;
+        svg += '<line class="wc" x1="' + bx + '" y1="' + (Y0 - 8) + '" x2="' + bx + '" y2="' + (Y0 + 19) + '"/>';
+        svg += '<polygon class="wa" points="' + (bx + dir * 2) + ',' + (ay - 3) + ' ' + (bx + dir * 14) + ',' + (ay - 3) + ' ' + (bx + dir * 14) + ',' + (ay - 7) + ' ' + (bx + dir * 22) + ',' + ay + ' ' + (bx + dir * 14) + ',' + (ay + 7) + ' ' + (bx + dir * 14) + ',' + (ay + 3) + ' ' + (bx + dir * 2) + ',' + (ay + 3) + '"/>';
+        svg += '<text class="ws2" x="' + bx + '" y="' + (Y0 + 34) + '" text-anchor="middle" transform="rotate(' + (-ang[i]) + ' ' + bx + ' ' + (Y0 + 30) + ')">✂</text>';
+      }
+      svg += '</g>';
+    }
+    var pos = [[C, C + 158], [C + 158, C + 2], [C, C - 148], [C - 158, C + 2]];
+    for (i = 0; i < 4; i++) {
+      var nmv = st.seats[i].length > 9 ? st.seats[i].slice(0, 8) + '…' : st.seats[i], wz = E.WIND_ZH[(i - st.dealer + 4) % 4];
+      svg += '<text class="wt ' + (i === st.dealer ? 'dealer' : '') + '" x="' + pos[i][0] + '" y="' + (pos[i][1] - 2) + '" text-anchor="middle" font-size="18">' + wz + '</text>' +
+        '<text class="wn' + (i === owner ? ' owner' : '') + '" x="' + pos[i][0] + '" y="' + (pos[i][1] + 14) + '" text-anchor="middle" font-size="12">' + esc(nmv) + '</text>';
+    }
+    svg += '<text class="wsum" x="' + C + '" y="' + (C + 14) + '" text-anchor="middle" font-size="44">' + sum + '</text><text class="wn" x="' + C + '" y="' + (C + 34) + '" text-anchor="middle" font-size="11">stacks</text>';
+    var el = h('div', { class: 'stack', style: 'gap:8px' });
+    var cap = 'Dice total ' + sum + ' (' + pe(st.seats[st.dealer]) + ' = 1) → ' + pe(st.seats[owner]) + '’s wall. Count ' + c1 + ' stacks from its ' + from + ' end' + (spill ? ', then ' + c2 + ' more onto ' + pe(st.seats[spillSeat]) + '’s wall' : '') + ' and cut there ✂. ' + (rii ? '17' : '18') + ' stacks per wall.';
+    el.append(h('div', { class: 'wallbox', role: 'img', 'aria-label': cap }), h('div', { class: 'small' }, cap), h('div', { class: 'note', style: 'margin-top:0' }, 'Highlighted stacks are the ones you count, from the wall owner’s right end. The seven stacks to the right of the cut become the ' + (rii ? 'dead wall (wanpai).' : 'dead wall.')));
+    el.firstChild.innerHTML = '<svg viewBox="0 0 380 380" width="100%" style="max-width:380px;display:block;margin:0 auto" aria-hidden="true">' + svg + '</svg>';
+    return el;
+  }
+
+  /* ---------- setup ---------- */
+  function viewSetup() {
+    var st = ui.setup || (ui.setup = { seats: lastSeats() || ['', '', '', ''], dealer: 0, roll: null, rules: ui.keepRules || 'hk' });
+    var rii = st.rules === 'riichi', keep = ui.keepRules === st.rules ? ui.keepSettings : null;
+    var set = rii ? E.riichi.mergeSettings(keep) : E.mergeSettings(keep);
+    var minPts = st.minToWin != null ? st.minToWin : set.minToWin;
+    var full = st.seats.every(Boolean), nd = rii ? 2 : 3, ndw = rii ? 'two' : 'three';
+    function pick(name, fromAdd) {
+      var k = st.seats.indexOf(name);
+      if (k >= 0 && !fromAdd) st.seats[k] = '';
+      else if (k < 0) {
+        var e = st.seats.indexOf('');
+        if (e < 0 && st.practice) e = st.seats.findIndex(isArtist);
+        if (e < 0) { toast('All four seats are full — remove someone first.'); render(); return; }
+        st.seats[e] = name;
+      }
+      st.roll = null; st.wall = null; render();
+      var el = document.getElementById('newp'); if (el && fromAdd) el.focus();
+    }
+    return h('div', { class: 'stack' },
+      h('div', { class: 'hdr' }, h('h1', null, 'Tile Tally'), h('small', null, rii ? 'Riichi' : 'Hong Kong style')),
+      h('div', { class: 'checker', 'aria-hidden': 'true' }),
+      h('div', { class: 'card stack rulescard' },
+        dragon('corner'),
+        h('strong', null, 'Rules'),
+        h('div', { class: 'seg' },
+          h('button', { class: !rii ? 'on' : '', onclick: function () { if (st.rules !== 'hk') { st.roll = null; st.wall = null; } st.rules = 'hk'; render(); } }, 'Hong Kong', h('span', { class: 'sub' }, 'faan · points')),
+          h('button', { class: rii ? 'on' : '', onclick: function () { if (st.rules !== 'riichi') { st.roll = null; st.wall = null; } st.rules = 'riichi'; render(); } }, 'Riichi', h('span', { class: 'sub' }, 'han/fu · 25,000 points'))),
+        !rii ? h('div', { class: 'row between' },
+          h('div', { class: 'grow' }, h('strong', null, 'Minimum points to win'), h('div', { class: 'note', style: 'margin-top:2px' }, 'Hands below this can’t be declared. 0 means no minimum. You can change it later in Settings.')),
+          stepper(minPts, 0, 13, function (v) { st.minToWin = v; render(); }, 'minimum points')) : null),
+      h('div', { class: 'card stack' },
+        h('div', null, h('strong', null, 'Seats'), h('div', { class: 'note' }, 'Fill the four seats in order, counterclockwise. Tap a player below to seat them.')),
+        h('div', { class: 'stack', style: 'gap:6px' }, [0, 1, 2, 3].map(function (i) {
+          var n = st.seats[i];
+          return h('div', { class: 'slot' + (n ? ' filled' : '') },
+            h('span', { class: 'slotn' }, 'Seat ' + (i + 1)),
+            n ? h('strong', { class: 'grow' }, pe(n)) : h('span', { class: 'grow mute small' }, 'Empty'),
+            n ? h('button', { class: 'btn small', 'aria-label': 'Remove ' + n + ' from seat ' + (i + 1), onclick: function () { st.seats[i] = ''; st.roll = null; st.wall = null; render(); } }, 'Remove') : null);
+        }))),
+      h('div', { class: 'card stack' },
+        h('div', { class: 'switch' },
+          h('input', { type: 'checkbox', id: 'practice', checked: !!st.practice, onchange: function (e) { setPractice(st, e.target.checked); } }),
+          h('label', { for: 'practice' }, 'Practice game')),
+        st.practice ? h('button', { class: 'btn small', onclick: function () { st.seats = artistSeats(st.seats, true); st.roll = null; st.wall = null; render(); } }, '🎨 Shuffle painters') : null),
+      st.practice ? null : h('div', { class: 'card stack' },
+        h('strong', null, 'Your players'),
+        rosterEditor(st.seats, pick)),
+      h('div', { class: 'card stack' },
+        h('strong', null, 'Starting dealer (East)'),
+        h('div', { class: 'seg' }, [0, 1, 2, 3].map(function (i) {
+          var n = st.seats[i];
+          return h('button', { class: st.dealer === i ? 'on' : '', disabled: !n, onclick: function () { st.dealer = i; st.roll = null; st.wall = null; render(); } }, n ? pe(n) : 'Seat ' + (i + 1));
+        })),
+        st.roll ? h('div', { class: 'small mute' }, (st.roll.d ? st.roll.d.join(' + ') + ' = ' : 'Total ') + st.roll.sum + ' → ' + pe(st.seats[st.dealer])) : null,
+        h('button', { class: 'btn small', 'aria-expanded': ui.ddOpen ? 'true' : 'false', onclick: function () { ui.ddOpen = !ui.ddOpen; render(); } }, ui.ddOpen ? 'Hide dice' : '🎲 Decide by dice'),
+        ui.ddOpen ? h('div', { class: 'stack', style: 'gap:8px' },
+          h('div', { class: 'note', style: 'margin-top:0' }, 'The total counts counterclockwise from seat 1.'),
+          modeSeg('dealer'), diceBlock('dealer', st, full)) : null),
+      wallCard(st, full, (full ? pe(st.seats[st.dealer]) : 'The dealer') + ' rolls ' + ndw + ' dice. The total picks whose wall is opened (counting counterclockwise, dealer = 1) and how many stacks to count.'),
+      h('div', { class: 'card small mute' }, rii
+        ? 'Rules to start: ' + (set.length === 'tonpuu' ? 'East only' : 'East + South') + ', ' + set.startPoints.toLocaleString('en-US') + ' start / ' + set.returnPoints.toLocaleString('en-US') + ' return, uma ' + set.uma.join('/') + (set.moneyPer1000 ? ', $' + set.moneyPer1000 + ' per 1,000' : ', points only') + '. Change any of it later in Settings.'
+        : 'Rules to start: ' + (minPts ? 'minimum ' + minPts + ' pts' : 'no minimum') + ', cap ' + set.cap + ', ' + (!set.useMoney ? 'scored in points' : set.pay.mode === 'linear' ? '$' + set.pay.unit + ' per point' : set.pay.mode === 'doubling' ? 'doubling from $' + set.pay.base : 'custom table') + ', dealer ×' + set.dealerMult + '. Change any of it later in Settings.'),
+      h('button', { class: 'btn primary big', disabled: !full, onclick: startGame }, full ? 'Start game' : 'Seat four players to start'));
+  }
+  function viewNoGame(tab) {
+    var installed = window.matchMedia && matchMedia('(display-mode: standalone)').matches;
+    var head = [h('div', { class: 'hdr' }, h('h1', null, 'Tile Tally'), h('small', null, tab === 'history' ? 'History' : 'Settings')), h('div', { class: 'checker', 'aria-hidden': 'true' })];
+    if (tab === 'history') return (ui.arch && viewArchive(ui.arch)) || h('div', { class: 'stack' }, head,
+      h('div', { class: 'card stack' }, h('strong', null, 'No game yet'), h('div', { class: 'small mute' }, 'Hands, standings and exports show up here once a game is running.'),
+        h('button', { class: 'btn primary', onclick: function () { ui.tab = 'table'; render(); window.scrollTo(0, 0); } }, 'Set up a game')),
+      pastGamesCard());
+    return h('div', { class: 'stack' }, head,
+      h('h2', null, 'Player list'),
+      h('div', { class: 'card stack' }, h('div', { class: 'note', style: 'margin-top:0' }, 'Saved on this device. Pick from this list when you set up a game.'), rosterEditor(null, null)),
+      h('div', { class: 'note' }, 'Game rules and scoring options are in Settings once a game has started.'));
+  }
+  function startGame() {
+    var st = ui.setup;
+    if (!st.seats.every(Boolean)) return;
+    if (!st.practice) {
+      st.seats.forEach(addPlayer);
+      try { localStorage.setItem(LAST_KEY, JSON.stringify(st.seats)); } catch (e) { /* ignore */ }
+    }
+    var rules = st.rules === 'riichi' ? 'riichi' : 'hk', keep = ui.keepRules === rules ? ui.keepSettings : null;
+    S = { v: 2, startedAt: Date.now(), rules: rules, players: st.seats.slice(), startDealer: st.dealer, settings: rules === 'riichi' ? E.riichi.mergeSettings(keep) : E.mergeSettings(keep), hands: [] };
+    if (st.practice) S.practice = true;
+    if (rules === 'hk' && st.minToWin != null) S.settings.minToWin = st.minToWin;
+    ui.tab = 'table'; ui.setup = null; ui.keepSettings = null; ui.keepRules = null; save(); render(); window.scrollTo(0, 0);
+  }
+
+  /* ---------- table tab ---------- */
+  function viewTable(R) {
+    var st = R.state, last = null;
+    for (var i = R.entries.length - 1; i >= 0; i--) if (R.entries[i].kind !== 'match') { last = i; break; }
+    return h('div', { class: 'stack' },
+      h('div', { class: 'status' },
+        h('span', { class: 'pill' }, E.WIND_ZH[st.roundWind] + ' ' + E.WINDS[st.roundWind] + ' round'),
+        h('span', { class: 'pill' }, 'Dealer: ' + nm(st.dealer)),
+        st.repeats ? h('span', { class: 'pill pink' }, 'Repeat ×' + st.repeats) : null,
+        st.matchNo > 1 ? h('span', { class: 'pill' }, 'Match ' + st.matchNo) : null,
+        S.practice ? h('span', { class: 'pill pink' }, '🎨 Practice · not saved') : null),
+      h('div', { class: 'players' }, [0, 1, 2, 3].map(function (i) {
+        var seat = (i - st.dealer + 4) % 4;
+        return h('div', { class: 'pc' + (seat === 0 ? ' dealer' : '') },
+          seat === 0 ? h('span', { class: 'dl zh', title: 'Dealer' }, '莊') : null,
+          h('div', { class: 'wind zh' }, E.WIND_ZH[seat]),
+          h('div', { class: 'nm' }, nm(i)),
+          h('div', { class: 'bal ' + cls(R.totals[i]) }, hkAmt(R.totals[i], true)));
+      })),
+      st.matchOver ? null : wallEntry(st.dealer),
+      st.matchOver
+        ? h('div', { class: 'stack' },
+          h('div', { class: 'banner' }, 'Match complete — four rounds played.'),
+          h('button', { class: 'btn primary big', onclick: function () { S.hands.push({ id: uid(), type: 'newMatch', at: Date.now() }); save(); render(); } }, 'Start next match'),
+          h('button', { class: 'btn', onclick: function () { ui.tab = 'history'; render(); window.scrollTo(0, 0); } }, 'See settle-up'))
+        : h('div', { class: 'stack' },
+          h('button', { class: 'btn primary big', onclick: function () { openSheet(null); } }, 'Add winning hand'),
+          h('button', { class: 'btn', onclick: function () {
+            S.hands.push({ id: uid(), type: 'draw', settings: E.clone(S.settings), at: Date.now() }); save(); render(); toast('Draw recorded — ' + nm(st.dealer) + ' stays dealer.');
+          } }, 'Draw hand (no winner)')),
+      last != null ? h('div', { class: 'card' }, h('div', { class: 'row between' },
+        h('div', { class: 'grow small' }, h('span', { class: 'mute' }, 'Last hand: '), summary(R.entries[last])),
+        h('button', { class: 'btn small', onclick: function () { S.hands.splice(last, 1); save(); render(); toast('Last hand removed.'); } }, 'Undo'))) : null);
+  }
+  function summary(en) {
+    if (en.kind === 'draw') return 'Draw';
+    if (!en.valid) return nm(en.rec.winner) + ' — needs fixing';
+    return nm(en.rec.winner) + ' won ' + en.sc.total + ' pts' + (en.rec.winType === 'selfDraw' ? ' (self-draw)' : ' off ' + nm(en.rec.discarder));
+  }
+
+  /* ---------- history tab ---------- */
+  function viewHistory(R) {
+    var tr = E.settleUp(R.totals), n = 0;
+    var rows = R.entries.map(function (en, idx) { return { en: en, idx: idx }; }).reverse().map(function (x) {
+      var en = x.en;
+      if (en.kind === 'match') return h('div', { class: 'divider' }, 'Match ' + (en.ctx.matchNo + 1) + ' begins' + whenSuffix(en.rec));
+      var wind = E.WINDS[en.ctx.roundWind] + ' round · dealer ' + nm(en.ctx.dealer);
+      var title, sub;
+      if (en.kind === 'draw') { title = 'Draw'; sub = 'No payment'; }
+      else if (!en.valid) { title = nm(en.rec.winner) + ' — needs fixing'; sub = en.errors[0] || ''; }
+      else {
+        title = nm(en.rec.winner) + ' won ' + en.sc.total + ' pts' + (en.sc.capped ? ' (capped)' : '');
+        sub = (en.rec.winType === 'selfDraw' ? 'Self-draw' : 'Off ' + nm(en.rec.discarder)) + ' · ' + en.sc.items.slice(0, 3).map(function (i) { return i.label; }).join(', ') + (en.sc.items.length > 3 ? ' +' + (en.sc.items.length - 3) : '');
+      }
+      return h('button', { class: 'hrow' + (en.valid ? '' : ' bad'), onclick: function () { openSheet(x.idx); } },
+        h('div', { class: 't' }, title),
+        h('div', { class: 'small mute' }, wind + whenSuffix(en.rec)),
+        sub ? h('div', { class: 'small' }, sub) : null,
+        en.kind === 'win' && en.valid ? h('div', { class: 'deltas' }, en.deltas.map(function (d, i) { return d ? h('span', { class: cls(d) }, nm(i) + ' ' + hkAmt(d, true)) : null; })) : null);
+    });
+    return h('div', { class: 'withdragon' },
+      dragon('hist'),
+      h('h2', null, 'Settle up'),
+      h('div', { class: 'card stack' },
+        h('div', null, [0, 1, 2, 3].map(function (i) {
+          return h('div', { class: 'row between' }, h('span', null, nm(i)), h('strong', { class: cls(R.totals[i]) }, hkAmt(R.totals[i], true, true)));
+        })),
+        tr.length ? h('div', { class: 'small' }, tr.map(function (t) { return h('div', null, nm(t.from) + ' pays ' + nm(t.to) + ' ' + hkAmt(t.amt, false, true)); })) : h('div', { class: 'small mute' }, 'Everyone is even.'),
+        h('button', { class: 'btn small', onclick: function () { copySummary(R, tr); } }, ui.copied ? 'Copied' : 'Copy summary')),
+      h('h2', null, 'Hands'),
+      S.startedAt ? h('div', { class: 'small mute', style: 'margin:-4px 2px 8px' }, 'Game started ' + fmtWhen(S.startedAt, true)) : null,
+      R.entries.length ? groupHistory(R, rows, false) : h('div', { class: 'card mute' }, 'No hands yet. Add one from the Table tab.'),
+      pastGamesCard(),
+      exportCard(R));
+  }
+  function copySummary(R, tr) {
+    var lines = ['Mahjong tally'].concat([0, 1, 2, 3].map(function (i) { return nm(i) + ': ' + hkAmt(R.totals[i], true, true); }));
+    if (tr.length) lines.push('', 'Settle up:'), tr.forEach(function (t) { lines.push(nm(t.from) + ' pays ' + nm(t.to) + ' ' + hkAmt(t.amt, false, true)); });
+    var txt = lines.join('\n');
+    try {
+      navigator.clipboard.writeText(txt).then(function () { ui.copied = true; render(); setTimeout(function () { ui.copied = false; render(); }, 1600); },
+        function () { toast('Couldn’t copy — select and copy manually.'); });
+    } catch (e) { toast('Couldn’t copy on this device.'); }
+  }
+
+  /* ---------- settings tab ---------- */
+  function numField(label, value, min, max, step, onch, hint) {
+    return h('div', null, h('label', { class: 'f' }, label),
+      h('input', { type: 'number', inputmode: 'decimal', min: min, max: max, step: step, value: value,
+        onchange: function (e) { var v = parseFloat(e.target.value); if (isNaN(v)) v = value; v = Math.min(max, Math.max(min, v)); onch(v); save(); render(); } }),
+      hint ? h('div', { class: 'note' }, hint) : null);
+  }
+  function viewSettings(R) {
+    if (S.rules === 'riichi') return viewSettingsR();
+    var set = S.settings, pay = set.pay;
+    function mode(id, label) { return h('button', { class: pay.mode === id ? 'on' : '', onclick: function () { setMode(id); } }, label); }
+    function setMode(id) {
+      if (id === 'table' && !Object.keys(pay.table).length) {
+        for (var p = 0; p <= set.cap; p++) pay.table[p] = E.pointValue(p, set);
+      }
+      pay.mode = id; save(); render();
+    }
+    var payFields;
+    if (pay.mode === 'linear') payFields = numField('Money per point', pay.unit, 0, 1000, 0.05, function (v) { pay.unit = v; }, 'A 5-point hand is worth ' + money(5 * pay.unit, false, set.currency) + '.');
+    else if (pay.mode === 'doubling') payFields = h('div', { class: 'stack' },
+      numField('Value of a 1-point hand', pay.base, 0, 1000, 0.05, function (v) { pay.base = v; }),
+      numField('Doubles every … points', pay.every, 1, 5, 1, function (v) { pay.every = v; }, 'Examples: 3 pts = ' + money(E.pointValue(3, set), false, set.currency) + ', 5 pts = ' + money(E.pointValue(5, set), false, set.currency) + ', ' + set.cap + ' pts = ' + money(E.pointValue(set.cap, set), false, set.currency) + '.'));
+    else {
+      var rows = [];
+      for (var p = 0; p <= set.cap; p++) (function (p) {
+        rows.push(h('div', null, h('label', { class: 'f', for: 'tb' + p }, p + (p === 1 ? ' pt' : ' pts')),
+          h('input', { type: 'number', inputmode: 'decimal', id: 'tb' + p, min: 0, step: 0.05, value: pay.table[p] != null ? pay.table[p] : 0,
+            onchange: function (e) { var v = parseFloat(e.target.value); pay.table[p] = isNaN(v) || v < 0 ? 0 : v; save(); } })));
+      })(p);
+      payFields = h('div', { class: 'stack' }, h('div', { class: 'tbl' }, rows),
+        h('div', { class: 'row wrap' },
+          h('button', { class: 'btn small', onclick: function () { fillTable('linear'); } }, 'Fill from linear'),
+          h('button', { class: 'btn small', onclick: function () { fillTable('doubling'); } }, 'Fill from doubling')));
+    }
+    function fillTable(m) { for (var p = 0; p <= set.cap; p++) pay.table[p] = E.valueWith(m, p, set); save(); render(); }
+
+    var installed = window.matchMedia && matchMedia('(display-mode: standalone)').matches;
+    return h('div', { class: 'stack' },
+      h('h2', null, 'Rules'),
+      h('div', { class: 'card stack' },
+        numField('Minimum points to win', set.minToWin, 0, 30, 1, function (v) { set.minToWin = v; }, 'Hands below this can’t be declared. Seven flowers always wins.'),
+        numField('Point cap (limit)', set.cap, 1, 30, 1, function (v) { set.cap = v; }, 'Hands worth more are paid as this many points.'),
+        h('div', { class: 'switch' },
+          h('input', { type: 'checkbox', id: 'gip', checked: set.groupIncludesPungs, onchange: function (e) { set.groupIncludesPungs = e.target.checked; save(); render(); } }),
+          h('label', { for: 'gip' }, 'Wind and dragon group hands already include their pung points'))),
+      h('h2', null, 'Payment'),
+      h('div', { class: 'card stack' },
+        switchRow('usemoney', 'Track money as well as points', !!set.useMoney, function (v) { set.useMoney = v; }),
+        set.useMoney ? h('div', { class: 'stack' }, h('div', { class: 'seg' }, mode('linear', 'Linear'), mode('doubling', 'Doubling'), mode('table', 'Custom table')), payFields) : h('div', { class: 'note', style: 'margin-top:0' }, 'Balances are kept in points: the winner collects the hand’s points. Turn this on to pay by money instead; it applies to every hand in this game.'),
+        numField('Dealer multiplier', set.dealerMult, 1, 4, 0.5, function (v) { set.dealerMult = v; }, 'The dealer pays and collects this many times the normal amount.'),
+        h('div', { class: 'note' }, 'Self-drawn: all three pay. Discard: the discarder pays. New rules apply to new hands; past hands keep the rules they were played under.')),
+      settingsTail());
+  }
+
+  function settingsTail() {
+    var installed = window.matchMedia && matchMedia('(display-mode: standalone)').matches;
+    return [
+      h('h2', null, 'Players'),
+      h('div', { class: 'card stack' }, [0, 1, 2, 3].map(function (i) {
+        return h('div', null, h('label', { class: 'f', for: 'rn' + i }, 'Seat ' + (i + 1)),
+          h('input', { type: 'text', id: 'rn' + i, maxlength: 16, value: S.players[i], onchange: function (e) { S.players[i] = e.target.value.trim() || 'Player ' + (i + 1); save(); render(); } }));
+      })),
+      h('h2', null, 'Player list'),
+      h('div', { class: 'card stack' }, h('div', { class: 'note', style: 'margin-top:0' }, 'Saved on this device. Pick from this list when you start a new game.'), rosterEditor(null, null)),
+      h('h2', null, 'Game'),
+      h('div', { class: 'card stack' },
+        ui.confirm === 'reset'
+          ? h('div', { class: 'stack' }, h('div', { class: 'err' }, (S.practice ? 'Discard this practice game and go back to setup?' : S.hands.length ? 'Save this game to Past games and start a new one?' : 'Start a new game?')),
+            h('div', { class: 'row' },
+              h('button', { class: 'btn danger', onclick: doReset }, S.practice ? 'Yes, discard' : 'Yes, start new game'),
+              h('button', { class: 'btn', onclick: function () { ui.confirm = null; render(); } }, 'Cancel')))
+          : h('button', { class: 'btn danger', onclick: function () { ui.confirm = 'reset'; render(); } }, S.practice ? 'End practice game' : 'New game'),
+        S.practice ? h('div', { class: 'note', style: 'margin-top:0' }, 'This is a practice game. Nothing is saved: no history, no Past games, and your player list is untouched. Closing the app discards it.') : null)
+    ];
+  }
+
+  /* ---------- hand sheet ---------- */
+  function openSheet(idx) {
+    if (S.rules === 'riichi') return openSheetR(idx);
+    var R = replayAny();
+    if (idx == null) {
+      if (R.state.matchOver) { toast('Match complete — start the next match first.'); return; }
+      ui.sheet = { mode: 'new', ctx: R.state, confirmDelete: false, draft: { type: 'win', winner: null, winType: 'discard', discarder: null, input: E.blankInput(), settings: E.clone(S.settings) } };
+    } else {
+      var en = R.entries[idx];
+      var d = Object.assign({ type: 'win', winner: null, winType: 'discard', discarder: null, input: E.blankInput() }, E.clone(en.rec));
+      ui.sheet = { mode: 'edit', idx: idx, ctx: en.ctx, confirmDelete: false, draft: d };
+    }
+    renderSheet();
+  }
+  function closeSheet() {
+    ui.sheet = null;
+    var el = document.getElementById('sheet'); if (el) el.remove();
+    render();
+  }
+  function score() { var s = ui.sheet; return E.scoreHand(s.draft, s.ctx, s.draft.settings); }
+  function blockedReason(mutate) {
+    var s = ui.sheet, base = E.scoreHand(s.draft, s.ctx, s.draft.settings).errors;
+    var t = E.clone(s.draft); mutate(t);
+    var e = E.scoreHand(t, s.ctx, t.settings).errors.filter(function (x) { return base.indexOf(x) < 0 && !/^(Pick|Needs at least)/.test(x); });
+    return e[0] || null;
+  }
+  function upd(fn) { fn(ui.sheet.draft); renderSheet(); }
+
+  function renderSheet() {
+    if (S.rules === 'riichi') return renderSheetR();
+    var s = ui.sheet; if (!s) return;
+    var d = s.draft, ctx = s.ctx, inp = d.input, sc = d.type === 'win' ? score() : null;
+    var old = document.getElementById('sheet'), body = old && old.querySelector('.sheet-b'), top = body ? body.scrollTop : 0;
+    var seatIdx = d.winner == null ? null : (d.winner - ctx.dealer + 4) % 4;
+
+    function seg(opts, cur, on) {
+      return h('div', { class: 'seg' }, opts.map(function (o) {
+        return h('button', { class: cur === o.id ? 'on' : '', onclick: function () { on(o.id); } }, o.label, o.sub ? h('span', { class: 'sub' }, o.sub) : null);
+      }));
+    }
+    function section(title, pts, kids) { return h('div', { class: 'sec' }, h('h3', null, title, pts ? h('span', { class: 'pts' }, pts) : null), kids); }
+    function chip(id, on, reason, onclick) {
+      var it = E.ITEMS[id];
+      return h('button', { class: 'chip' + (on ? ' on' : '') + (reason && !on ? ' dim' : ''), 'aria-pressed': on ? 'true' : 'false',
+        onclick: function () { if (!on && reason) toast(reason); else onclick(); } },
+        it.label, h('span', { class: 'sub zh' }, it.zh + ' · ' + it.pts + ' pt' + (it.pts === 1 ? '' : 's')));
+    }
+
+    var kids = [];
+    kids.push(seg([{ id: 'win', label: 'Someone won' }, { id: 'draw', label: 'Draw' }], d.type, function (v) { upd(function (x) { x.type = v; }); }));
+
+    if (d.type === 'draw') {
+      kids.push(h('div', { class: 'card sec' }, 'Drawn hands pay nothing and the dealer stays.'));
+    } else {
+      kids.push(section('Winner', null, h('div', { class: 'seg' }, [0, 1, 2, 3].map(function (i) {
+        var seat = (i - ctx.dealer + 4) % 4;
+        return h('button', { class: d.winner === i ? 'on' : '', onclick: function () { upd(function (x) { x.winner = i; if (x.discarder === i) x.discarder = null; }); } },
+          nm(i), h('span', { class: 'sub zh' }, E.WIND_ZH[seat] + (seat === 0 ? ' · 莊 dealer' : '')));
+      }))));
+      kids.push(section('How', null, seg([{ id: 'discard', label: 'Off a discard' }, { id: 'selfDraw', label: 'Self-draw', sub: '自摸' }], d.winType, function (v) {
+        upd(function (x) {
+          x.winType = v;
+          if (v === 'selfDraw') { x.discarder = null; x.input.win.lastDiscard = false; x.input.win.robbingKong = false; x.input.specials = x.input.specials.filter(function (i) { return i !== 'earth'; }); }
+          else { x.input.win.lastTile = false; x.input.win.kongReplacement = false; x.input.specials = x.input.specials.filter(function (i) { return i !== 'heaven'; }); }
+        });
+      })));
+      if (d.winType === 'discard') {
+        kids.push(section('Who discarded?', null, h('div', { class: 'seg' }, [0, 1, 2, 3].filter(function (i) { return i !== d.winner; }).map(function (i) {
+          return h('button', { class: d.discarder === i ? 'on' : '', onclick: function () { upd(function (x) { x.discarder = i; }); } }, nm(i));
+        }))));
+      }
+
+      kids.push(section('Suits', null, seg([
+        { id: 'mixed', label: 'Mixed suits', sub: '+0' }, { id: 'mixedOne', label: 'Mixed one suit', sub: '混一色 +3' }, { id: 'pureOne', label: 'Pure one suit', sub: '清一色 +7' }
+      ], inp.suit, function (v) { upd(function (x) { x.input.suit = v; }); })));
+      kids.push(section('Sets', null, seg([
+        { id: 'mixed', label: 'Chows & pungs', sub: '+0' }, { id: 'chow', label: 'All chow', sub: '平糊 +1' }, { id: 'pung', label: 'All pung', sub: '對對糊 +3' }
+      ], inp.sets, function (v) { upd(function (x) { x.input.sets = v; }); })));
+
+      // honors
+      var wc = inp.windPungs.filter(Boolean).length, dc = inp.dragonPungs.filter(Boolean).length;
+      function fixPair(x) {
+        var w = x.input.windPungs.filter(Boolean).length, g = x.input.dragonPungs.filter(Boolean).length;
+        if ((x.input.pairHonor === 'wind' && w !== 3) || (x.input.pairHonor === 'dragon' && g !== 2)) x.input.pairHonor = 'none';
+      }
+      kids.push(section('Honor pungs or kongs', 'tap each one you have', [
+        h('div', { class: 'tiles' }, E.WINDS.map(function (w, i) {
+          var tags = [];
+          if (seatIdx === i) tags.push('seat'); if (ctx.roundWind === i) tags.push('round');
+          return h('button', { class: 'tile' + (inp.windPungs[i] ? ' on' : ''), 'aria-pressed': inp.windPungs[i] ? 'true' : 'false',
+            onclick: function () { upd(function (x) { x.input.windPungs[i] = !x.input.windPungs[i]; fixPair(x); }); } },
+            tags.length ? h('span', { class: 'tag' }, tags.join(' + ')) : null,
+            h('span', { class: 'big zh' }, E.WIND_ZH[i]), h('span', { class: 'sub' }, w));
+        })),
+        h('div', { class: 'tiles', style: 'margin-top:6px' }, E.DRAGONS.map(function (g, i) {
+          return h('button', { class: 'tile' + (inp.dragonPungs[i] ? ' on' : ''), 'aria-pressed': inp.dragonPungs[i] ? 'true' : 'false',
+            onclick: function () { upd(function (x) { x.input.dragonPungs[i] = !x.input.dragonPungs[i]; fixPair(x); }); } },
+            h('span', { class: 'big zh' }, E.DRAGON_ZH[i]), h('span', { class: 'sub' }, g));
+        })),
+        (wc === 3 || dc === 2) ? h('div', { class: 'card', style: 'margin-top:8px' },
+          h('div', { class: 'small', style: 'margin-bottom:6px' }, wc === 3 ? 'Is your pair also a wind? (makes Minor winds)' : 'Is your pair also a dragon? (makes Minor dragons)'),
+          seg([{ id: 'no', label: 'No' }, { id: 'yes', label: 'Yes' }], inp.pairHonor === 'none' ? 'no' : 'yes', function (v) {
+            upd(function (x) { x.input.pairHonor = v === 'yes' ? (wc === 3 ? 'wind' : 'dragon') : 'none'; });
+          })) : null
+      ]));
+
+      // flowers
+      var fcount = inp.flowers.filter(Boolean).length;
+      kids.push(section('Flowers', seatIdx == null ? 'pick the winner to see their flower' : 'pink outline = your correct flower', [
+        E.FLOWER_ROWS.map(function (row, t) {
+          return h('div', { class: 'tiles', style: t ? 'margin-top:6px' : '' }, row.tiles.map(function (name, i) {
+            var k = t * 4 + i;
+            return h('button', { class: 'tile' + (inp.flowers[k] ? ' on' : '') + (seatIdx === i ? ' mine' : ''), 'aria-pressed': inp.flowers[k] ? 'true' : 'false',
+              onclick: function () { upd(function (x) { x.input.flowers[k] = !x.input.flowers[k]; if (x.input.flowers.filter(Boolean).length < 7) x.input.sevenFlowers = false; }); } },
+              h('span', { class: 'num' }, String(i + 1)),
+              h('span', { class: 'big zh' }, row.zh[i]), h('span', { class: 'sub' }, name));
+          }));
+        }),
+        fcount >= 7 ? h('div', { class: 'switch', style: 'margin-top:10px' },
+          h('input', { type: 'checkbox', id: 'sf', checked: inp.sevenFlowers, onchange: function (e) { var v = e.target.checked; upd(function (x) { x.input.sevenFlowers = v; }); } }),
+          h('label', { for: 'sf' }, 'Win by seven flowers (instant win' + (fcount === 8 ? ', eighth as replacement = 8 pts' : ', 3 pts') + ')')) : null
+      ]));
+
+      if (!inp.sevenFlowers) {
+        kids.push(section('Special hands', null, h('div', { class: 'chips' }, E.SPECIALS.map(function (id) {
+          var on = inp.specials.indexOf(id) >= 0;
+          return chip(id, on, on ? null : blockedReason(function (t) { t.input.specials.push(id); }), function () {
+            upd(function (x) { var a = x.input.specials, k = a.indexOf(id); if (k >= 0) a.splice(k, 1); else a.push(id); });
+          });
+        }))));
+        kids.push(section('Win conditions', null, h('div', { class: 'chips' }, E.WIN_FLAGS.map(function (id) {
+          var on = !!inp.win[id];
+          return chip(id, on, on ? null : blockedReason(function (t) { t.input.win[id] = true; }), function () { upd(function (x) { x.input.win[id] = !x.input.win[id]; }); });
+        }))));
+      } else kids.push(h('div', { class: 'card sec small mute' }, 'Seven flowers wins on its own — the rest of the hand doesn’t count.'));
+    }
+
+    if (s.mode === 'edit' && JSON.stringify(d.settings) !== JSON.stringify(S.settings)) {
+      kids.push(h('div', { class: 'card sec small' }, 'This hand uses the rules it was played under. ',
+        h('button', { class: 'btn small', onclick: function () { upd(function (x) { x.settings = E.clone(S.settings); }); } }, 'Re-score with current rules')));
+    }
+
+    // footer
+    var foot = [];
+    var pay = sc && sc.valid ? E.settle(d, sc.total, ctx, Object.assign({}, d.settings, { useMoney: !!S.settings.useMoney })) : null;
+    if (d.type === 'draw') foot.push(h('div', { class: 'small mute' }, 'No payment · dealer stays'));
+    else {
+      foot.push(h('div', { class: 'row between' },
+        h('div', null, h('span', { class: 'tot' }, sc.total + ' pt' + (sc.total === 1 ? '' : 's')), sc.capped ? h('span', { class: 'small mute' }, ' capped from ' + sc.sum) : null),
+        pay ? h('div', { class: 'small', style: 'text-align:right' }, (S.settings.useMoney ? 'Hand value ' : 'Pays '), h('strong', null, hkAmt(pay.value, false, !S.settings.useMoney))) : null));
+      if (sc.items.length) foot.push(h('div', { class: 'small mute clip' }, sc.items.map(function (i) { return i.label + ' ' + i.pts; }).join(' · ')));
+      sc.errors.slice(0, 2).forEach(function (m) { foot.push(h('div', { class: 'err', role: 'alert' }, m)); });
+      if (!sc.errors.length) sc.notes.forEach(function (m) { foot.push(h('div', { class: 'note' }, m)); });
+      if (pay) foot.push(h('div', { class: 'deltas' }, pay.deltas.map(function (v, i) { return v ? h('span', { class: cls(v) }, nm(i) + ' ' + hkAmt(v, true)) : null; })));
+    }
+    var canSave = d.type === 'draw' || (sc && sc.valid);
+    foot.push(h('div', { class: 'row', style: 'margin-top:10px' },
+      h('button', { class: 'btn primary grow', disabled: !canSave, onclick: saveSheet }, s.mode === 'edit' ? 'Save changes' : 'Save hand'),
+      s.mode === 'edit' ? (s.confirmDelete
+        ? h('button', { class: 'btn danger', onclick: function () { S.hands.splice(s.idx, 1); save(); closeSheet(); toast('Hand deleted.'); } }, 'Confirm delete')
+        : h('button', { class: 'btn danger', onclick: function () { s.confirmDelete = true; renderSheet(); } }, 'Delete')) : null));
+
+    var sheet = h('div', { class: 'sheet', id: 'sheet', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Hand' },
+      h('div', { class: 'sheet-h' },
+        h('button', { class: 'btn small', onclick: closeSheet }, 'Cancel'),
+        h('strong', null, s.mode === 'edit' ? 'Edit hand ' + (s.ctx.handNo) : 'Hand ' + ctx.handNo + ' · ' + E.WINDS[ctx.roundWind] + ' round'),
+        h('span', { class: 'small mute' }, 'Dealer: ' + nm(ctx.dealer))),
+      h('div', { class: 'sheet-b' }, kids),
+      h('div', { class: 'sheet-f' }, h('div', { class: 'in' }, foot)));
+    if (old) old.replaceWith(sheet); else document.body.append(sheet);
+    var nb = sheet.querySelector('.sheet-b'); if (nb) nb.scrollTop = top;
+  }
+
+  function saveSheet() {
+    if (S.rules === 'riichi') return saveSheetR();
+    var s = ui.sheet, d = s.draft, rec;
+    if (d.type === 'draw') rec = { id: d.id || uid(), type: 'draw', settings: d.settings };
+    else {
+      if (!score().valid) return;
+      rec = { id: d.id || uid(), type: 'win', winner: d.winner, winType: d.winType, discarder: d.winType === 'discard' ? d.discarder : null, input: d.input, settings: d.settings };
+    }
+    rec.at = (s.mode === 'edit' && S.hands[s.idx] && S.hands[s.idx].at) || Date.now();
+    if (s.mode === 'edit') S.hands[s.idx] = rec; else S.hands.push(rec);
+    save();
+    var R = replayAny(), en = R.entries[s.mode === 'edit' ? s.idx : R.entries.length - 1];
+    var msg = rec.type === 'draw' ? 'Draw recorded.' : nm(rec.winner) + ' won ' + en.sc.total + ' pts.';
+    closeSheet(); toast(msg);
+  }
+
+  /* ================= RIICHI ================= */
+  var RI = E.riichi;
+  function pf(n, signed) { var a = Math.abs(Math.round(n)).toLocaleString('en-US'); return (n < 0 ? '−' : (signed && n > 0 ? '+' : '')) + a; }
+  function roundLabel(c) { return RI.WINDS[c.roundWind] + ' ' + (c.rotation + 1); }
+  function handName(sc) { return sc.limit ? sc.limit : sc.han + ' han ' + sc.fu + ' fu'; }
+  function fmtScore(v) { return (v < 0 ? '−' : '+') + Math.abs(v).toFixed(1); }
+  function doReset() {
+    var saved = archiveCurrent();
+    ui.keepSettings = E.clone(S.settings); ui.keepRules = S.rules;
+    var prac = !!S.practice;
+    ui.setup = { seats: prac ? (lastSeats() || ['', '', '', '']) : S.players.slice(), dealer: prac ? 0 : S.startDealer, roll: null, rules: S.rules };
+    S = null; if (!prac) { try { localStorage.removeItem(KEY); } catch (e) { /* ignore */ } }
+    ui.confirm = null; ui.tab = 'table'; ui.arch = null; render(); window.scrollTo(0, 0);
+    if (saved) toast('Game saved to Past games.'); else if (prac) toast('Practice game discarded.');
+  }
+  function stepper(val, min, max, on, label) {
+    return h('div', { class: 'step' },
+      h('button', { class: 'btn small', 'aria-label': 'Decrease ' + (label || ''), disabled: val <= min, onclick: function () { on(val - 1); } }, '−'),
+      h('span', { class: 'sv', 'aria-live': 'polite' }, String(val)),
+      h('button', { class: 'btn small', 'aria-label': 'Increase ' + (label || ''), disabled: val >= max, onclick: function () { on(val + 1); } }, '+'));
+  }
+  function switchRow(id, label, checked, onch) {
+    return h('div', { class: 'switch' }, h('input', { type: 'checkbox', id: id, checked: checked, onchange: function (e) { onch(e.target.checked); save(); render(); } }), h('label', { for: id }, label));
+  }
+
+  /* ----- point sticks ----- */
+  var STICK_DEFS = [[10000, 'r1'], [5000, 'r5'], [1000, 'k1'], [100, 'k8']];
+  function stickSvg(v) {
+    var dots = '', i;
+    if (v === 100) for (i = 0; i < 8; i++) dots += '<circle cx="' + (5 + i * 4.3) + '" cy="5" r="1" fill="#555"/>';
+    else if (v === 1000) dots = '<circle cx="19" cy="5" r="2.3" fill="#1d1d1d"/>';
+    else if (v === 5000) for (i = 0; i < 5; i++) dots += '<circle cx="' + (6 + i * 4.7) + '" cy="5" r="1.5" fill="#d3202f"/>';
+    else dots = '<circle cx="19" cy="5" r="3" fill="#d3202f"/><circle cx="19" cy="5" r="3.6" fill="none" stroke="#d3202f" stroke-width=".5"/>';
+    return '<svg viewBox="0 0 38 10" width="40" height="10.5" aria-hidden="true"><rect x=".5" y=".5" width="37" height="9" rx="2.5" fill="#fffdf6" stroke="#9a9a8a" stroke-width="1"/>' + dots + '</svg>';
+  }
+  function sticksFor(points) {
+    var left = Math.max(0, Math.floor(points / 100) * 100), out = [];
+    STICK_DEFS.forEach(function (d) { var n = Math.floor(left / d[0]); left -= n * d[0]; for (var i = 0; i < n; i++) out.push(d[0]); });
+    return out;
+  }
+  function sticksEl(points, label) {
+    var list = sticksFor(points), el = h('div', { class: 'sticks', role: 'img', 'aria-label': label || (points.toLocaleString('en-US') + ' points in sticks') });
+    el.innerHTML = list.map(function (v) { return '<span class="stick">' + stickSvg(v) + '</span>'; }).join('');
+    return el;
+  }
+  function stickLegend() {
+    var el = h('div', { class: 'legend small mute' });
+    el.innerHTML = [10000, 5000, 1000, 100].map(function (v) { return '<span class="lg">' + stickSvg(v) + ' ' + v.toLocaleString('en-US') + '</span>'; }).join('');
+    return el;
+  }
+  function centerSticks(st) {
+    if (!st.pot && !st.honba) return null;
+    var G = S.settings, pot = [], hon = [];
+    for (var i = 0; i < st.pot; i++) pot.push(G.riichiStick || 1000);
+    for (var j = 0; j < st.honba; j++) hon.push(100);
+    var wrap = h('div', { class: 'card stack' });
+    function line(title, vals, note) {
+      var box = h('div', { class: 'sticks' });
+      box.innerHTML = vals.map(function (v) { return '<span class="stick">' + stickSvg(v === 100 || v === 1000 ? v : 1000) + '</span>'; }).join('');
+      return h('div', null, h('div', { class: 'row between' }, h('strong', { class: 'small' }, title), h('span', { class: 'small mute' }, note)), box);
+    }
+    if (st.pot) wrap.append(line('Riichi sticks on the table', pot, st.pot + ' × ' + (G.riichiStick || 1000).toLocaleString('en-US') + ' = ' + (st.pot * (G.riichiStick || 1000)).toLocaleString('en-US')));
+    if (st.honba) wrap.append(line('Honba counters', hon, st.honba + ' × ' + (G.honbaValue || 300) + ' per hand'));
+    return wrap;
+  }
+
+  /* ----- table ----- */
+  function headerR(R) {
+    var st = R.state;
+    return h('div', null,
+      h('div', { class: 'hdr' }, h('h1', null, 'Tile Tally'), h('small', null, 'Riichi · ' + roundLabel(st) + (st.honba ? ' · ' + st.honba + ' honba' : ''))),
+      h('div', { class: 'checker', 'aria-hidden': 'true' }));
+  }
+  function summaryR(en) {
+    if (en.kind === 'draw') return en.rec.drawType === 'abortive' ? 'Abortive draw' : 'Draw';
+    if (!en.valid) return nm(en.rec.winner) + ' — needs fixing';
+    return nm(en.rec.winner) + ' won ' + handName(en.sc) + (en.rec.winType === 'selfDraw' ? ' (tsumo)' : ' off ' + nm(en.rec.discarder));
+  }
+  function viewTableR(R) {
+    var st = R.state, G = S.settings, last = null;
+    for (var i = R.entries.length - 1; i >= 0; i--) if (R.entries[i].kind !== 'end') { last = i; break; }
+    return h('div', { class: 'stack' },
+      h('div', { class: 'status' },
+        h('span', { class: 'pill' }, E.WIND_ZH[st.roundWind] + ' ' + roundLabel(st)),
+        h('span', { class: 'pill' }, 'Dealer: ' + nm(st.dealer)),
+        st.honba ? h('span', { class: 'pill pink' }, st.honba + ' honba') : null,
+        st.pot ? h('span', { class: 'pill pink' }, st.pot + ' riichi stick' + (st.pot === 1 ? '' : 's')) : null,
+        S.practice ? h('span', { class: 'pill pink' }, '🎨 Practice · not saved') : null),
+      h('div', { class: 'players' }, [0, 1, 2, 3].map(function (i) {
+        var seat = (i - st.dealer + 4) % 4, diff = R.totals[i] - G.startPoints;
+        return h('div', { class: 'pc' + (seat === 0 ? ' dealer' : '') },
+          seat === 0 ? h('span', { class: 'dl zh', title: 'Dealer' }, '莊') : null,
+          h('div', { class: 'wind zh' }, E.WIND_ZH[seat]),
+          h('div', { class: 'nm' }, nm(i)),
+          h('div', { class: 'bal' }, pf(R.totals[i])),
+          h('div', { class: 'small ' + cls(diff) }, pf(diff, true)),
+          S.sticks === false ? null : (R.totals[i] > 0 ? sticksEl(R.totals[i]) : h('div', { class: 'small neg', style: 'margin-top:6px' }, 'Out of points')));
+      })),
+      S.sticks === false ? null : centerSticks(st),
+      S.sticks === false ? null : stickLegend(),
+      st.matchOver ? null : wallEntry(st.dealer),
+      st.matchOver
+        ? h('div', { class: 'stack' },
+          h('div', { class: 'banner' }, 'Game over.'),
+          h('button', { class: 'btn primary big', onclick: function () { ui.tab = 'history'; render(); window.scrollTo(0, 0); } }, 'See final standings'),
+          ui.confirm === 'reset'
+            ? h('div', { class: 'card stack' }, h('div', { class: 'err' }, S.practice ? 'Discard this practice game and go back to setup?' : 'Save this game to Past games and start a new one?'),
+              h('div', { class: 'row' }, h('button', { class: 'btn danger', onclick: doReset }, S.practice ? 'Yes, discard' : 'Yes, start new game'), h('button', { class: 'btn', onclick: function () { ui.confirm = null; render(); } }, 'Cancel')))
+            : h('button', { class: 'btn', onclick: function () { ui.confirm = 'reset'; render(); } }, S.practice ? 'Back to setup' : 'Start a new game'))
+        : h('div', { class: 'stack' },
+          h('button', { class: 'btn primary big', onclick: function () { openSheet(null); } }, 'Add hand'),
+          ui.confirm === 'end'
+            ? h('div', { class: 'card stack' }, h('div', { class: 'err' }, 'End the game now and go to final standings?'),
+              h('div', { class: 'row' },
+                h('button', { class: 'btn danger', onclick: function () { S.hands.push({ id: uid(), type: 'end', at: Date.now() }); ui.confirm = null; save(); render(); } }, 'Yes, end game'),
+                h('button', { class: 'btn', onclick: function () { ui.confirm = null; render(); } }, 'Cancel')))
+            : h('button', { class: 'btn', onclick: function () { ui.confirm = 'end'; render(); } }, 'End game now')),
+      last != null ? h('div', { class: 'card' }, h('div', { class: 'row between' },
+        h('div', { class: 'grow small' }, h('span', { class: 'mute' }, 'Last hand: '), summaryR(R.entries[last])),
+        st.matchOver && R.entries[R.entries.length - 1].kind === 'end' ? null : h('button', { class: 'btn small', onclick: function () { S.hands.splice(last, 1); save(); render(); toast('Last hand removed.'); } }, 'Undo'))) : null,
+      R.entries.length && R.entries[R.entries.length - 1].kind === 'end' ? h('button', { class: 'btn small', onclick: function () { S.hands.pop(); save(); render(); toast('Game reopened.'); } }, 'Reopen game') : null);
+  }
+
+  /* ----- history ----- */
+  function viewHistoryR(R) {
+    var G = S.settings, fs = RI.finalScores(R.totals, S, R.state.pot), order = fs.slice().sort(function (a, b) { return a.rank - b.rank; });
+    var tr = G.moneyPer1000 ? E.settleUp(fs.map(function (f) { return f.money; })) : [];
+    var rows = R.entries.map(function (en, idx) { return { en: en, idx: idx }; }).reverse().map(function (x) {
+      var en = x.en;
+      if (en.kind === 'end') return h('div', { class: 'divider' }, 'Game ended' + whenSuffix(en.rec));
+      var title, sub = '';
+      if (en.kind === 'draw') { title = en.rec.drawType === 'abortive' ? 'Abortive draw' : 'Draw'; sub = en.rec.drawType === 'abortive' ? 'No payment' : (en.rec.tenpai || []).filter(Boolean).length + ' tenpai'; }
+      else if (!en.valid) { title = nm(en.rec.winner) + ' — needs fixing'; sub = en.errors[0] || ''; }
+      else {
+        title = nm(en.rec.winner) + ' won · ' + handName(en.sc);
+        sub = (en.rec.winType === 'selfDraw' ? 'Tsumo' : 'Ron off ' + nm(en.rec.discarder)) + ' · ' + en.sc.yaku.slice(0, 3).map(function (y) { return y.label; }).join(', ') + (en.sc.yaku.length > 3 ? ' +' + (en.sc.yaku.length - 3) : '') + (en.sc.dora ? ' · dora ' + en.sc.dora : '');
+      }
+      return h('button', { class: 'hrow' + (en.valid ? '' : ' bad'), onclick: function () { openSheet(x.idx); } },
+        h('div', { class: 't' }, title),
+        h('div', { class: 'small mute' }, roundLabel(en.ctx) + (en.ctx.honba ? ' · ' + en.ctx.honba + ' honba' : '') + ' · dealer ' + nm(en.ctx.dealer) + whenSuffix(en.rec)),
+        sub ? h('div', { class: 'small' }, sub) : null,
+        en.valid ? h('div', { class: 'deltas' }, en.deltas.map(function (d, i) { return d ? h('span', { class: cls(d) }, nm(i) + ' ' + pf(d, true)) : null; })) : null);
+    });
+    return h('div', { class: 'withdragon' },
+      dragon('hist'),
+      h('h2', null, R.state.matchOver ? 'Final standings' : 'Standings'),
+      h('div', { class: 'card stack' },
+        order.map(function (f) {
+          return h('div', { class: 'row between' },
+            h('span', null, f.rank + '. ' + nm(f.idx)),
+            h('span', { class: 'small' }, h('strong', null, pf(f.points)), ' pts · ' + fmtScore(f.score) + (G.moneyPer1000 ? ' · ' : ''), G.moneyPer1000 ? h('strong', { class: cls(f.money) }, money(f.money, true, G.currency)) : null));
+        }),
+        h('div', { class: 'note' }, 'Score = (points − ' + pf(G.returnPoints) + ') ÷ 1,000 + uma' + (G.returnPoints > G.startPoints ? ' + oka for 1st' : '') + '.' + (R.state.pot && G.leftoverSticksToTop ? ' ' + R.state.pot + ' stick(s) on the table go to 1st.' : '')),
+        tr.length ? h('div', { class: 'small' }, tr.map(function (t) { return h('div', null, nm(t.from) + ' pays ' + nm(t.to) + ' ' + money(t.amt, false, G.currency)); })) : null,
+        h('button', { class: 'btn small', onclick: function () { copySummaryR(order, tr); } }, ui.copied ? 'Copied' : 'Copy summary')),
+      h('h2', null, 'Hands'),
+      S.startedAt ? h('div', { class: 'small mute', style: 'margin:-4px 2px 8px' }, 'Game started ' + fmtWhen(S.startedAt, true)) : null,
+      R.entries.length ? groupHistory(R, rows, true) : h('div', { class: 'card mute' }, 'No hands yet. Add one from the Table tab.'),
+      pastGamesCard(),
+      exportCard(R));
+  }
+  function copySummaryR(order, tr) {
+    var G = S.settings;
+    var lines = ['Riichi result'].concat(order.map(function (f) { return f.rank + '. ' + nm(f.idx) + ' ' + pf(f.points) + ' (' + fmtScore(f.score) + (G.moneyPer1000 ? ', ' + money(f.money, true, G.currency) : '') + ')'; }));
+    if (tr.length) { lines.push('', 'Settle up:'); tr.forEach(function (t) { lines.push(nm(t.from) + ' pays ' + nm(t.to) + ' ' + money(t.amt, false, G.currency)); }); }
+    try {
+      navigator.clipboard.writeText(lines.join('\n')).then(function () { ui.copied = true; render(); setTimeout(function () { ui.copied = false; render(); }, 1600); },
+        function () { toast('Couldn’t copy — select and copy manually.'); });
+    } catch (e) { toast('Couldn’t copy on this device.'); }
+  }
+
+  /* ----- settings ----- */
+  function viewSettingsR() {
+    var G = S.settings;
+    var umaRow = [0, 1, 2, 3].map(function (i) {
+      return h('div', null, h('label', { class: 'f', for: 'uma' + i }, ['1st', '2nd', '3rd', '4th'][i]),
+        h('input', { type: 'number', inputmode: 'decimal', id: 'uma' + i, step: 1, value: G.uma[i], onchange: function (e) { var v = parseFloat(e.target.value); G.uma[i] = isNaN(v) ? G.uma[i] : v; save(); render(); } }));
+    });
+    return h('div', { class: 'stack' },
+      h('h2', null, 'Game'),
+      h('div', { class: 'card stack' },
+        h('div', null, h('label', { class: 'f' }, 'Length'),
+          h('div', { class: 'seg' },
+            h('button', { class: G.length === 'hanchan' ? 'on' : '', onclick: function () { G.length = 'hanchan'; save(); render(); } }, 'Hanchan', h('span', { class: 'sub' }, 'East + South')),
+            h('button', { class: G.length === 'tonpuu' ? 'on' : '', onclick: function () { G.length = 'tonpuu'; save(); render(); } }, 'Tonpuusen', h('span', { class: 'sub' }, 'East only')))),
+        numField('Starting points', G.startPoints, 1000, 100000, 1000, function (v) { G.startPoints = v; }),
+        numField('Return points (oka target)', G.returnPoints, 0, 100000, 1000, function (v) { G.returnPoints = v; }, 'First place gets the difference to the starting points as oka.')),
+      h('h2', null, 'Display'),
+      h('div', { class: 'card stack' }, switchRow('stx', 'Show point sticks on the table', S.sticks !== false, function (v) { S.sticks = v; })),
+      h('h2', null, 'Scoring'),
+      h('div', { class: 'card stack' },
+        numField('Honba value', G.honbaValue, 0, 3000, 100, function (v) { G.honbaValue = v; }, 'Added per honba: paid by the discarder on ron, split three ways on tsumo.'),
+        numField('Riichi stick', G.riichiStick, 0, 5000, 100, function (v) { G.riichiStick = v; }),
+        numField('Noten penalty (total)', G.notenTotal, 0, 10000, 500, function (v) { G.notenTotal = v; }, 'Shared between tenpai and noten players on an exhausted wall.'),
+        switchRow('kir', 'Kiriage mangan (4 han 30 fu and 3 han 60 fu count as mangan)', G.kiriage, function (v) { G.kiriage = v; }),
+        switchRow('kaz', '13+ han counts as yakuman (kazoe)', G.kazoe, function (v) { G.kazoe = v; }),
+        switchRow('dsh', 'Big four winds is a double yakuman', G.daisuushiiDouble, function (v) { G.daisuushiiDouble = v; }),
+        switchRow('dwp', 'Double wind pair scores 4 fu (otherwise 2)', G.doubleWindPair4, function (v) { G.doubleWindPair4 = v; }),
+        h('div', { class: 'note' }, 'Scoring options apply to new hands. Starting points, length and the end-of-game settings apply to the whole game.')),
+      h('h2', null, 'End of game'),
+      h('div', { class: 'card stack' },
+        h('div', null, h('label', { class: 'f' }, 'Uma'), h('div', { class: 'tbl', style: 'grid-template-columns:repeat(4,1fr)' }, umaRow)),
+        numField('Money per 1,000 points', G.moneyPer1000, 0, 1000, 0.05, function (v) { G.moneyPer1000 = v; }, '0 keeps it points-only. Otherwise each player’s final score × this rate is settled in money.'),
+        switchRow('lst', 'Sticks left on the table at the end go to first place', G.leftoverSticksToTop, function (v) { G.leftoverSticksToTop = v; })),
+      settingsTail());
+  }
+
+  /* ----- hand sheet ----- */
+  function scoreR(d) { d = d || ui.sheet.draft; return RI.scoreHand(d, ui.sheet.ctx, RI.mergeSettings(d.settings)); }
+  function blockedReasonR(mutate) {
+    var s = ui.sheet, base = scoreR(s.draft).errors, t = E.clone(s.draft); mutate(t);
+    var e = scoreR(t).errors.filter(function (x) { return base.indexOf(x) < 0 && !/^(Pick|No yaku)/.test(x); });
+    return e[0] || null;
+  }
+  function openSheetR(idx) {
+    var R = replayAny();
+    function base() { return { type: 'win', winner: null, winType: 'discard', discarder: null, riichiBy: [false, false, false, false], drawType: 'exhaustive', tenpai: [false, false, false, false], input: RI.blankInput() }; }
+    if (idx == null) {
+      if (R.state.matchOver) { toast('Game over — start a new game first.'); return; }
+      var d = base(); d.settings = E.clone(S.settings);
+      ui.sheet = { mode: 'new', ctx: R.state, confirmDelete: false, draft: d };
+    } else {
+      var en = R.entries[idx], dd = Object.assign(base(), E.clone(en.rec));
+      dd.input = Object.assign(RI.blankInput(), dd.input);
+      ui.sheet = { mode: 'edit', idx: idx, ctx: en.ctx, confirmDelete: false, draft: dd };
+    }
+    renderSheetR();
+  }
+
+  function renderSheetR() {
+    var s = ui.sheet; if (!s) return;
+    var d = s.draft, ctx = s.ctx, inp = d.input, G = RI.mergeSettings(d.settings);
+    var old = document.getElementById('sheet'), body = old && old.querySelector('.sheet-b'), top = body ? body.scrollTop : 0;
+    var sc = d.type === 'win' ? scoreR() : null;
+    var seatIdx = d.winner == null ? null : (d.winner - ctx.dealer + 4) % 4;
+    var declared = d.winner != null && d.riichiBy[d.winner];
+    var nR = d.riichiBy.filter(Boolean).length;
+
+    function seg(opts, cur, on) {
+      return h('div', { class: 'seg' }, opts.map(function (o) {
+        return h('button', { class: cur === o.id ? 'on' : '', onclick: function () { on(o.id); } }, o.label, o.sub ? h('span', { class: 'sub' }, o.sub) : null);
+      }));
+    }
+    function section(title, hint, kids) { return h('div', { class: 'sec' }, h('h3', null, title, hint ? h('span', { class: 'pts' }, hint) : null), kids); }
+    function chip(label, sub, on, reason, onclick) {
+      return h('button', { class: 'chip' + (on ? ' on' : '') + (reason && !on ? ' dim' : ''), 'aria-pressed': on ? 'true' : 'false',
+        onclick: function () { if (!on && reason) toast(reason); else onclick(); } }, label, sub ? h('span', { class: 'sub zh' }, sub) : null);
+    }
+    function toggleIn(list, id) { var k = list.indexOf(id); if (k >= 0) list.splice(k, 1); else list.push(id); }
+
+    var kids = [];
+    kids.push(seg([{ id: 'win', label: 'Someone won' }, { id: 'draw', label: 'Draw' }], d.type, function (v) { upd(function (x) { x.type = v; }); }));
+
+    // who declared riichi (both win and draw)
+    var riichiSection = section('Riichi declared by', 'each puts in a 1,000 stick', h('div', { class: 'seg' }, [0, 1, 2, 3].map(function (i) {
+      return h('button', { class: d.riichiBy[i] ? 'on' : '', 'aria-pressed': d.riichiBy[i] ? 'true' : 'false', onclick: function () {
+        upd(function (x) { x.riichiBy[i] = !x.riichiBy[i]; if (x.winner != null && !x.riichiBy[x.winner]) { x.input.doubleRiichi = false; x.input.ippatsu = false; } });
+      } }, nm(i));
+    })));
+
+    if (d.type === 'draw') {
+      kids.push(section('Type of draw', null, seg([{ id: 'exhaustive', label: 'Wall ran out', sub: 'ryuukyoku 流局' }, { id: 'abortive', label: 'Abortive', sub: 'no payment' }], d.drawType, function (v) { upd(function (x) { x.drawType = v; }); })));
+      kids.push(riichiSection);
+      if (d.drawType === 'exhaustive') {
+        kids.push(section('Tenpai at the end', 'players in riichi count automatically', h('div', { class: 'seg' }, [0, 1, 2, 3].map(function (i) {
+          var on = d.tenpai[i] || d.riichiBy[i];
+          return h('button', { class: on ? 'on' : '', 'aria-pressed': on ? 'true' : 'false', onclick: function () { if (d.riichiBy[i]) toast(nm(i) + ' declared riichi, so counts as tenpai.'); else upd(function (x) { x.tenpai[i] = !x.tenpai[i]; }); } }, nm(i));
+        }))));
+      }
+      kids.push(h('div', { class: 'card sec small mute' }, d.drawType === 'abortive' ? 'The dealer stays and the honba count goes up. Riichi sticks stay on the table.' : 'Noten players pay tenpai players. The dealer stays only if they were tenpai. Honba goes up either way.'));
+    } else {
+      kids.push(section('Winner', null, h('div', { class: 'seg' }, [0, 1, 2, 3].map(function (i) {
+        var seat = (i - ctx.dealer + 4) % 4;
+        return h('button', { class: d.winner === i ? 'on' : '', onclick: function () { upd(function (x) { x.winner = i; if (x.discarder === i) x.discarder = null; if (!x.riichiBy[i]) { x.input.doubleRiichi = false; x.input.ippatsu = false; } }); } },
+          nm(i), h('span', { class: 'sub zh' }, E.WIND_ZH[seat] + (seat === 0 ? ' · 莊 dealer' : '')));
+      }))));
+      kids.push(section('How', null, seg([{ id: 'discard', label: 'Ron', sub: 'off a discard' }, { id: 'selfDraw', label: 'Tsumo', sub: 'self-draw' }], d.winType, function (v) {
+        upd(function (x) {
+          x.winType = v;
+          if (v === 'selfDraw') { x.discarder = null; x.input.yaku = x.input.yaku.filter(function (i) { return i !== 'houtei' && i !== 'chankan'; }); }
+          else { x.input.yaku = x.input.yaku.filter(function (i) { return i !== 'haitei' && i !== 'rinshan'; }); x.input.yakuman = x.input.yakuman.filter(function (i) { return i !== 'tenhou' && i !== 'chiihou'; }); }
+        });
+      })));
+      if (d.winType === 'discard') {
+        kids.push(section('Who discarded?', null, h('div', { class: 'seg' }, [0, 1, 2, 3].filter(function (i) { return i !== d.winner; }).map(function (i) {
+          return h('button', { class: d.discarder === i ? 'on' : '', onclick: function () { upd(function (x) { x.discarder = i; }); } }, nm(i));
+        }))));
+      }
+      kids.push(riichiSection);
+      if (declared) {
+        kids.push(h('div', { class: 'chips', style: 'margin-top:8px' },
+          chip('Double riichi', '雙立直 · 2 han', inp.doubleRiichi, null, function () { upd(function (x) { x.input.doubleRiichi = !x.input.doubleRiichi; }); }),
+          chip('Ippatsu', '一發 · 1 han', inp.ippatsu, null, function () { upd(function (x) { x.input.ippatsu = !x.input.ippatsu; }); })));
+      }
+      kids.push(section('Hand', null, seg([{ id: 'closed', label: 'Closed', sub: 'no calls (closed kans ok)' }, { id: 'open', label: 'Open', sub: 'called a chi, pon or kan' }], inp.open ? 'open' : 'closed', function (v) { upd(function (x) { x.input.open = v === 'open'; }); })));
+
+      var yakumanOn = inp.yakuman.length > 0;
+      if (!yakumanOn) {
+        var groups = [['1', '1 han'], ['s', 'Situational · 1 han'], ['2', '2 han'], ['3', '3+ han']];
+        groups.forEach(function (g) {
+          kids.push(section('Yaku — ' + g[1], null, h('div', { class: 'chips' }, RI.YAKU.filter(function (y) { return y.g === g[0]; }).map(function (y) {
+            var on = inp.yaku.indexOf(y.id) >= 0;
+            var label = y.label + (y.dyn === 'seat' && seatIdx != null ? ' (' + RI.WINDS[seatIdx] + ')' : y.dyn === 'round' ? ' (' + RI.WINDS[ctx.roundWind] + ')' : '');
+            var han = y.c + ' han' + (y.o == null ? ' · closed only' : y.o !== y.c ? ' (open ' + y.o + ')' : '');
+            return chip(label, (y.en ? y.en + ' · ' : '') + y.jp + ' · ' + han, on, on ? null : blockedReasonR(function (t) { t.input.yaku.push(y.id); }), function () { upd(function (x) { toggleIn(x.input.yaku, y.id); }); });
+          }))));
+        });
+        kids.push(section('Dora', 'dora + red fives + ura-dora', stepper(inp.dora, 0, 30, function (v) { upd(function (x) { x.input.dora = v; }); }, 'dora')));
+      }
+      kids.push(section('Yakuman', yakumanOn ? 'scores on its own' : 'tap if you have one', [
+        h('div', { class: 'chips' }, RI.YAKUMAN.map(function (y) {
+          var on = inp.yakuman.indexOf(y.id) >= 0;
+          var mult = (y.id === 'daisuushii' && G.daisuushiiDouble) ? ' ×2' : '';
+          return chip(y.label, (y.en ? y.en + ' · ' : '') + y.jp + ' · yakuman' + mult, on, on ? null : blockedReasonR(function (t) { t.input.yakuman.push(y.id); }), function () { upd(function (x) { toggleIn(x.input.yakuman, y.id); if (!x.input.yakuman.length) x.input.extraYakuman = 0; }); });
+        })),
+        yakumanOn ? h('div', { class: 'row between', style: 'margin-top:8px' }, h('span', { class: 'small' }, 'Extra yakuman multiples (double-yakuman cases)'),
+          stepper(inp.extraYakuman, 0, 3, function (v) { upd(function (x) { x.input.extraYakuman = v; }); }, 'extra yakuman')) : null
+      ]));
+
+      // fu
+      var chiitoi = inp.yaku.indexOf('chiitoitsu') >= 0;
+      if (!yakumanOn && !chiitoi) {
+        var fuOpts = [{ id: 'auto', label: 'Work it out' }].concat([20, 30, 40, 50, 60, 70, 80, 90, 100, 110].map(function (v) { return { id: String(v), label: String(v) }; }));
+        var fi = inp.fuIn, fuKids = [seg(fuOpts, inp.fu === 'auto' ? 'auto' : String(inp.fu), function (v) { upd(function (x) { x.input.fu = v === 'auto' ? 'auto' : Number(v); }); })];
+        if (inp.fu === 'auto') {
+          var setRows = Object.keys(RI.SET_FU).map(function (k) {
+            return h('div', { class: 'row between' }, h('span', { class: 'small' }, RI.SET_LABEL[k]), stepper(fi.sets[k] || 0, 0, 4, function (v) { upd(function (x) { x.input.fuIn.sets[k] = v; }); }, RI.SET_LABEL[k]));
+          });
+          fuKids.push(h('div', { class: 'card stack', style: 'margin-top:8px' },
+            h('div', null, h('div', { class: 'small', style: 'margin-bottom:4px' }, 'Winning wait'),
+              seg([{ id: 'none', label: 'Two-sided / pon wait' }, { id: 'kanchan', label: 'Middle', sub: '+2' }, { id: 'penchan', label: 'Edge', sub: '+2' }, { id: 'tanki', label: 'Pair wait', sub: '+2' }], fi.wait, function (v) { upd(function (x) { x.input.fuIn.wait = v; }); })),
+            h('div', null, h('div', { class: 'small', style: 'margin-bottom:4px' }, 'Pair'),
+              seg([{ id: 'none', label: 'Plain' }, { id: 'dragon', label: 'Dragon', sub: '+2' }, { id: 'seat', label: 'Seat wind', sub: '+2' }, { id: 'round', label: 'Round wind', sub: '+2' }, { id: 'both', label: 'Seat + round', sub: '+' + (G.doubleWindPair4 ? 4 : 2) }], fi.pair, function (v) { upd(function (x) { x.input.fuIn.pair = v; }); })),
+            h('div', { class: 'stack', style: 'gap:6px' }, h('div', { class: 'small' }, 'Pons and kans (a pon won on a discard counts as open)'), setRows)));
+          if (sc && sc.fuParts.length) fuKids.push(h('div', { class: 'note' }, sc.fuParts.map(function (p) { return p[0] + ' ' + p[1]; }).join(' + ') + ' → ' + sc.fu + ' fu'));
+        }
+        kids.push(section('Fu', sc && sc.han >= 5 ? 'doesn’t matter at 5+ han' : null, fuKids));
+      } else if (chiitoi) kids.push(h('div', { class: 'card sec small mute' }, 'Chiitoitsu (seven pairs) is always 25 fu.'));
+    }
+
+    if (s.mode === 'edit' && JSON.stringify(d.settings) !== JSON.stringify(S.settings)) {
+      kids.push(h('div', { class: 'card sec small' }, 'This hand uses the rules it was played under. ',
+        h('button', { class: 'btn small', onclick: function () { upd(function (x) { x.settings = E.clone(S.settings); }); } }, 'Re-score with current rules')));
+    }
+
+    // footer
+    var foot = [], canSave = true;
+    if (d.type === 'draw') {
+      foot.push(h('div', { class: 'small mute' }, d.drawType === 'abortive' ? 'No payment · dealer stays · +1 honba' : 'Noten payments settle · +1 honba'));
+    } else {
+      var named = sc.yaku.length > 0;
+      foot.push(h('div', { class: 'row between' },
+        h('span', { class: 'tot' }, named ? handName(sc) : 'Pick yaku'),
+        named && sc.valid ? h('span', { class: 'small' }, d.winType === 'discard' ? 'Ron ' : 'Tsumo ', h('strong', null, pf(RI.settleWin(d, sc, ctx, G).pays.reduce(function (a, p) { return a + p.amt; }, 0)))) : null));
+      if (named) foot.push(h('div', { class: 'small mute clip' }, sc.yaku.map(function (y) { return y.label + ' ' + y.han; }).join(' · ') + (sc.dora ? ' · Dora ' + sc.dora : '')));
+      sc.errors.slice(0, 2).forEach(function (m) { foot.push(h('div', { class: 'err', role: 'alert' }, m)); });
+      if (!sc.errors.length) sc.notes.forEach(function (m) { foot.push(h('div', { class: 'note' }, m)); });
+      if (sc.valid) {
+        var p = RI.settleWin(d, sc, ctx, G), dl = p.deltas.slice();
+        d.riichiBy.forEach(function (b, i) { if (b) dl[i] -= G.riichiStick; });
+        dl[d.winner] += (ctx.pot + nR) * G.riichiStick;
+        foot.push(h('div', { class: 'deltas' }, dl.map(function (v, i) { return v ? h('span', { class: cls(v) }, nm(i) + ' ' + pf(v, true)) : null; })));
+        var extra = []; if (ctx.honba) extra.push(ctx.honba + ' honba'); if (ctx.pot + nR) extra.push((ctx.pot + nR) + ' riichi stick' + (ctx.pot + nR === 1 ? '' : 's'));
+        if (extra.length) foot.push(h('div', { class: 'note' }, 'Includes ' + extra.join(' and ') + '.'));
+      }
+      canSave = sc.valid;
+    }
+    foot.push(h('div', { class: 'row', style: 'margin-top:10px' },
+      h('button', { class: 'btn primary grow', disabled: !canSave, onclick: saveSheetR }, s.mode === 'edit' ? 'Save changes' : 'Save hand'),
+      s.mode === 'edit' ? (s.confirmDelete
+        ? h('button', { class: 'btn danger', onclick: function () { S.hands.splice(s.idx, 1); save(); closeSheet(); toast('Hand deleted.'); } }, 'Confirm delete')
+        : h('button', { class: 'btn danger', onclick: function () { s.confirmDelete = true; renderSheetR(); } }, 'Delete')) : null));
+
+    var sheet = h('div', { class: 'sheet', id: 'sheet', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Hand' },
+      h('div', { class: 'sheet-h' },
+        h('button', { class: 'btn small', onclick: closeSheet }, 'Cancel'),
+        h('strong', null, (s.mode === 'edit' ? 'Edit · ' : '') + roundLabel(ctx) + (ctx.honba ? ' · ' + ctx.honba + ' honba' : '')),
+        h('span', { class: 'small mute' }, 'Dealer: ' + nm(ctx.dealer))),
+      h('div', { class: 'sheet-b' }, kids),
+      h('div', { class: 'sheet-f' }, h('div', { class: 'in' }, foot)));
+    if (old) old.replaceWith(sheet); else document.body.append(sheet);
+    var nb = sheet.querySelector('.sheet-b'); if (nb) nb.scrollTop = top;
+  }
+
+  function saveSheetR() {
+    var s = ui.sheet, d = s.draft, rec;
+    if (d.type === 'draw') {
+      rec = { id: d.id || uid(), type: 'draw', drawType: d.drawType, tenpai: d.tenpai.map(function (v, i) { return v || d.riichiBy[i]; }), riichiBy: d.riichiBy, settings: d.settings };
+    } else {
+      if (!scoreR().valid) return;
+      rec = { id: d.id || uid(), type: 'win', winner: d.winner, winType: d.winType, discarder: d.winType === 'discard' ? d.discarder : null, riichiBy: d.riichiBy, input: d.input, settings: d.settings };
+    }
+    rec.at = (s.mode === 'edit' && S.hands[s.idx] && S.hands[s.idx].at) || Date.now();
+    if (s.mode === 'edit') S.hands[s.idx] = rec; else S.hands.push(rec);
+    save();
+    var R = replayAny(), en = R.entries[s.mode === 'edit' ? s.idx : R.entries.length - 1];
+    var msg = rec.type === 'draw' ? 'Draw recorded.' : nm(rec.winner) + ' won ' + (en.sc ? handName(en.sc) : '') + '.';
+    closeSheet(); toast(msg);
+  }
+
+  /* ---------- past games archive ---------- */
+  var ARCH_KEY = 'faantally.archive.v1';
+  function loadArchive() { try { var a = JSON.parse(localStorage.getItem(ARCH_KEY)); return Array.isArray(a) ? a : []; } catch (e) { return []; } }
+  function saveArchive(list) {
+    list = list.slice(0, 60);
+    for (;;) {
+      try { localStorage.setItem(ARCH_KEY, JSON.stringify(list)); return true; }
+      catch (e) { if (list.length <= 1) return false; list.pop(); }
+    }
+  }
+  function replayFor(sess) { return sess.rules === 'riichi' ? E.riichi.replay(sess) : E.replay(sess); }
+  function archiveCurrent() {
+    if (!S || S.practice || !S.hands.length) return false;
+    var R = replayAny(), rii = S.rules === 'riichi', G = S.settings, st;
+    if (rii) {
+      st = RI.finalScores(R.totals, S, R.state.pot).slice().sort(function (a, b) { return a.rank - b.rank; }).map(function (f) {
+        return { name: S.players[f.idx], a: pf(f.points) + ' pts', b: fmtScore(f.score) + (G.moneyPer1000 ? ' · ' + money(f.money, true, G.currency) : '') };
+      });
+    } else {
+      st = [0, 1, 2, 3].sort(function (a, b) { return R.totals[b] - R.totals[a]; }).map(function (i) { return { name: S.players[i], a: hkAmt(R.totals[i], true, true), b: '' }; });
+    }
+    var stamps = S.hands.map(function (x) { return x.at; }).filter(Boolean), now = Date.now();
+    var rec = { id: uid(), archivedAt: now, rules: S.rules, startedAt: S.startedAt || stamps[0] || now, endedAt: stamps.length ? stamps[stamps.length - 1] : now,
+      players: S.players.slice(), hands: R.entries.filter(function (e) { return e.kind === 'win' || e.kind === 'draw'; }).length,
+      over: !!R.state.matchOver, standings: st, session: JSON.parse(JSON.stringify(S)) };
+    return saveArchive([rec].concat(loadArchive()));
+  }
+  function pastGamesCard() {
+    var list = loadArchive();
+    if (!list.length) return null;
+    return h('div', null, h('h2', null, 'Past games'), list.map(function (g) {
+      return h('button', { class: 'gcard', onclick: function () { ui.arch = g.id; ui.exp = null; render(); window.scrollTo(0, 0); } },
+        h('div', { class: 'row between' }, h('strong', null, fmtWhen(g.startedAt, true)), h('span', { class: 'pill' }, g.rules === 'riichi' ? 'Riichi' : 'Hong Kong')),
+        h('div', { class: 'small mute' }, g.players.map(pe).join(' · ') + ' · ' + pl(g.hands, 'hand') + (g.over ? ' · finished' : '')),
+        h('div', { class: 'gst' }, g.standings.map(function (x, i) { return h('span', null, (i + 1) + '. ' + pe(x.name) + ' ', h('b', null, x.a), x.b ? ' ' + x.b : ''); })));
+    }));
+  }
+  function archRow(en, sess) {
+    var rii = sess.rules === 'riichi', P = sess.players.map(pe), title, sub = '';
+    if (en.kind === 'match') return h('div', { class: 'divider' }, 'Match ' + (en.ctx.matchNo + 1) + ' begins' + whenSuffix(en.rec));
+    if (en.kind === 'end') return h('div', { class: 'divider' }, 'Game ended' + whenSuffix(en.rec));
+    var fm = function (d) { return rii ? pf(d, true) : hkAmt(d, true, false, sess); };
+    if (en.kind === 'draw') { title = rii && en.rec.drawType === 'abortive' ? 'Abortive draw' : 'Draw'; sub = 'No winner'; }
+    else if (!en.valid) { title = P[en.rec.winner] + ' — needs fixing'; }
+    else if (rii) {
+      title = P[en.rec.winner] + ' won · ' + handName(en.sc);
+      sub = (en.rec.winType === 'selfDraw' ? 'Tsumo' : 'Ron off ' + P[en.rec.discarder]) + ' · ' + en.sc.yaku.slice(0, 3).map(function (y) { return y.label; }).join(', ');
+    } else {
+      title = P[en.rec.winner] + ' won ' + en.sc.total + ' pts' + (en.sc.capped ? ' (capped)' : '');
+      sub = (en.rec.winType === 'selfDraw' ? 'Self-draw' : 'Off ' + P[en.rec.discarder]) + ' · ' + en.sc.items.slice(0, 3).map(function (i) { return i.label; }).join(', ');
+    }
+    var wind = rii ? roundLabel(en.ctx) + (en.ctx.honba ? ' · ' + en.ctx.honba + ' honba' : '') : E.WINDS[en.ctx.roundWind] + ' round';
+    return h('div', { class: 'hrow' },
+      h('div', { class: 't' }, title),
+      h('div', { class: 'small mute' }, wind + ' · dealer ' + P[en.ctx.dealer] + whenSuffix(en.rec)),
+      sub ? h('div', { class: 'small' }, sub) : null,
+      en.valid && en.kind === 'win' ? h('div', { class: 'deltas' }, en.deltas.map(function (d, i) { return d ? h('span', { class: cls(d) }, P[i] + ' ' + fm(d)) : null; })) : null);
+  }
+  function viewArchive(id) {
+    var g = loadArchive().filter(function (x) { return x.id === id; })[0];
+    if (!g) { ui.arch = null; return null; }
+    var sess = g.session, rii = sess.rules === 'riichi', R = replayFor(sess);
+    var els = R.entries.slice().reverse().map(function (en) { return archRow(en, sess); });
+    return h('div', { class: 'stack' },
+      h('div', { class: 'hdr' }, h('h1', null, 'Tile Tally'), h('small', null, 'Past game')),
+      h('div', { class: 'checker', 'aria-hidden': 'true' }),
+      h('button', { class: 'btn small', onclick: function () { ui.arch = null; ui.exp = null; ui.delArch = null; render(); window.scrollTo(0, 0); } }, '← All games'),
+      h('div', { class: 'card stack' },
+        h('div', { class: 'row between' }, h('strong', null, fmtWhen(g.startedAt, true)), h('span', { class: 'pill' }, rii ? 'Riichi' : 'Hong Kong')),
+        h('div', { class: 'small mute' }, g.players.map(pe).join(' · ') + ' · ' + pl(g.hands, 'hand') + (g.over ? ' · finished' : '')),
+        g.standings.map(function (x, i) { return h('div', { class: 'row between' }, h('span', null, (i + 1) + '. ' + pe(x.name)), h('span', { class: 'small' }, h('strong', null, x.a), x.b ? ' ' + x.b : '')); })),
+      h('h2', null, 'Hands'),
+      R.entries.length ? groupHistory(R, els, rii) : h('div', { class: 'card mute' }, 'No hands in this game.'),
+      exportCard(R, sess),
+      h('h2', null, 'Remove'),
+      ui.delArch === id
+        ? h('div', { class: 'card stack' }, h('div', { class: 'err' }, 'Delete this saved game? This can’t be undone.'),
+          h('div', { class: 'row' },
+            h('button', { class: 'btn danger', onclick: function () { saveArchive(loadArchive().filter(function (x) { return x.id !== id; })); ui.arch = null; ui.delArch = null; ui.exp = null; render(); window.scrollTo(0, 0); toast('Game deleted.'); } }, 'Yes, delete'),
+            h('button', { class: 'btn', onclick: function () { ui.delArch = null; render(); } }, 'Cancel')))
+        : h('button', { class: 'btn danger', onclick: function () { ui.delArch = id; render(); } }, 'Delete this game'));
+  }
+
+  /* ---------- dates + export ---------- */
+  function fmtWhen(ts, withYear) {
+    if (!ts) return '';
+    try { return new Date(ts).toLocaleString(undefined, { month: 'short', day: 'numeric', year: withYear ? 'numeric' : undefined, hour: 'numeric', minute: '2-digit' }); }
+    catch (e) { return new Date(ts).toISOString(); }
+  }
+  function whenSuffix(rec) { return rec && rec.at ? ' · ' + new Date(rec.at).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }) : ''; }
+  function dateKey(ts) { return ts ? new Date(ts).toDateString() : 'none'; }
+  function dateLabel(ts) {
+    if (!ts) return 'Earlier (no date)';
+    var d = new Date(ts), t = d.toDateString() === new Date().toDateString() ? 'Today · ' : '';
+    return t + d.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
+  }
+  function roundName(en, rii) {
+    var w = (rii ? E.riichi.WINDS : E.WINDS)[en.ctx.roundWind] + ' round';
+    return !rii && en.ctx.matchNo > 1 ? 'Match ' + en.ctx.matchNo + ' · ' + w : w;
+  }
+  function pl(n, w) { return n + ' ' + w + (n === 1 ? '' : 's'); }
+  function groupHistory(R, els, rii) {
+    var ents = R.entries.slice().reverse(), groups = [], g = null, r = null;
+    ents.forEach(function (en, i) {
+      var dk = dateKey(en.rec.at), marker = en.kind === 'match' || en.kind === 'end';
+      if (!g || g.key !== dk) { g = { key: dk, at: en.rec.at, rounds: [], n: 0 }; groups.push(g); r = null; }
+      if (!marker) { var rl = roundName(en, rii); if (!r || r.label !== rl) { r = { label: rl, els: [], n: 0 }; g.rounds.push(r); } }
+      else if (!r) { r = { label: '', els: [], n: 0 }; g.rounds.push(r); }
+      r.els.push(els[i]);
+      if (!marker) { r.n++; g.n++; }
+    });
+    return h('div', { class: 'hgroups' }, groups.map(function (gr) {
+      return h('section', { class: 'hg' },
+        h('h3', { class: 'hdate' }, dateLabel(gr.at), h('span', { class: 'cnt' }, pl(gr.n, 'hand'))),
+        gr.rounds.map(function (rd) {
+          return h('div', { class: 'hround' },
+            rd.label ? h('div', { class: 'hrl' }, rd.label, h('span', { class: 'cnt' }, pl(rd.n, 'hand'))) : null,
+            h('div', { class: 'hist' }, rd.els));
+        }));
+    }));
+  }
+  function csvCell(v) { v = v == null ? '' : String(v); return /[",\n\r]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; }
+  function isoLocal(ts) { if (!ts) return ['', '']; var d = new Date(ts), p = function (n) { return (n < 10 ? '0' : '') + n; }; return [d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()), p(d.getHours()) + ':' + p(d.getMinutes())]; }
+  function buildCSV(R, SS) {
+    var nm = function (i) { return SS.players[i]; };
+    var rii = SS.rules === 'riichi', P = SS.players, run = [rii ? SS.settings.startPoints : 0, 0, 0, 0];
+    if (rii) run = [1, 2, 3, 4].map(function () { return SS.settings.startPoints; }); else run = [0, 0, 0, 0];
+    var head = ['date', 'time', 'hand', 'round', 'dealer', 'result', 'winner', 'how', 'discarder', 'score', 'detail'];
+    P.forEach(function (n) { head.push(n + ' change'); }); P.forEach(function (n) { head.push(n + ' total'); });
+    var rows = [head], no = 0;
+    R.entries.forEach(function (en) {
+      var rec = en.rec, dt = isoLocal(rec.at), round, res = '', win = '', how = '', disc = '', score = '', detail = '';
+      if (en.kind === 'match' || en.kind === 'end') {
+        rows.push([dt[0], dt[1], '', '', '', en.kind === 'end' ? 'game ended' : 'new match'].concat(['', '', '', '', '']).concat(['', '', '', '']).concat(run.map(function (v) { return v; })));
+        return;
+      }
+      no++;
+      round = rii ? roundLabel(en.ctx) + (en.ctx.honba ? ' +' + en.ctx.honba : '') : E.WINDS[en.ctx.roundWind] + ' round';
+      if (en.kind === 'draw') { res = rii && rec.drawType === 'abortive' ? 'abortive draw' : 'draw'; }
+      else {
+        res = en.valid ? 'win' : 'invalid';
+        win = nm(rec.winner); how = rec.winType === 'selfDraw' ? (rii ? 'tsumo' : 'self-draw') : (rii ? 'ron' : 'discard'); disc = rec.discarder != null ? nm(rec.discarder) : '';
+        if (en.valid) {
+          if (rii) { score = en.sc.limit ? en.sc.limit : en.sc.han + ' han ' + en.sc.fu + ' fu'; detail = en.sc.yaku.map(function (y) { return y.label + ' ' + y.han; }).join('; ') + (en.sc.dora ? '; dora ' + en.sc.dora : ''); }
+          else { score = en.sc.total + ' pts'; detail = en.sc.items.map(function (i) { return i.label; }).join('; '); }
+        } else detail = en.errors[0] || '';
+      }
+      en.deltas.forEach(function (d, i) { run[i] = Math.round((run[i] + d) * 100) / 100; });
+      rows.push([dt[0], dt[1], no, round, nm(en.ctx.dealer), res, win, how, disc, score, detail].concat(en.deltas).concat(run));
+    });
+    return rows.map(function (r) { return r.map(csvCell).join(','); }).join('\r\n') + '\r\n';
+  }
+  function buildJSON(R, SS) {
+    return JSON.stringify({
+      app: 'Tile Tally', format: 1, exportedAt: new Date().toISOString(), rules: SS.rules,
+      startedAt: SS.startedAt ? new Date(SS.startedAt).toISOString() : null,
+      players: SS.players, startDealer: SS.startDealer, settings: SS.settings,
+      totals: R.totals, hands: SS.hands.map(function (r) { return Object.assign({}, r, { at: r.at ? new Date(r.at).toISOString() : null }); })
+    }, null, 2);
+  }
+  function exportCard(R, sess) {
+    var SS = sess || S, kind = ui.exp, kids = [];
+    kids.push(h('div', { class: 'expbar' },
+      h('span', { class: 'small mute' }, 'Export this game'),
+      h('button', { class: 'btn small' + (kind === 'csv' ? ' on' : ''), onclick: function () { ui.exp = kind === 'csv' ? null : 'csv'; render(); } }, 'CSV'),
+      h('button', { class: 'btn small' + (kind === 'json' ? ' on' : ''), onclick: function () { ui.exp = kind === 'json' ? null : 'json'; render(); } }, 'JSON')));
+    if (kind) {
+      var text = kind === 'csv' ? buildCSV(R, SS) : buildJSON(R, SS), fname = 'tile-tally-' + isoLocal(SS.startedAt || Date.now())[0] + '.' + kind;
+      kids.push(h('div', { class: 'note' }, kind === 'csv' ? 'One row per hand with date, result, scores and running totals. Opens in Excel or Sheets.' : 'Full record, including every setting. Good for backup.'));
+      kids.push(h('textarea', { class: 'exp', readonly: true, rows: 5, 'aria-label': 'Export text', onfocus: function (e) { e.target.select(); } }, text));
+      kids.push(h('div', { class: 'row wrap' },
+        h('button', { class: 'btn small', onclick: function () {
+          try {
+            var a = document.createElement('a');
+            a.href = URL.createObjectURL(new Blob([kind === 'csv' ? '﻿' + text : text], { type: kind === 'csv' ? 'text/csv;charset=utf-8' : 'application/json' }));
+            a.download = fname; document.body.append(a); a.click(); a.remove();
+            toast('Download started. If nothing happens, use Copy.');
+          } catch (e) { toast('Download isn’t available here — use Copy.'); }
+        } }, 'Download'),
+        h('button', { class: 'btn small', onclick: function () {
+          var ta = document.querySelector('textarea.exp');
+          function fallback() { try { ta.focus(); ta.select(); document.execCommand('copy'); toast('Copied.'); } catch (e) { toast('Select the text and copy it.'); } }
+          try { navigator.clipboard.writeText(text).then(function () { toast('Copied.'); }, fallback); } catch (e) { fallback(); }
+        } }, 'Copy')));
+    }
+    return h('div', { class: 'expwrap' + (kind ? ' open' : '') }, kids);
+  }
+
+  /* ---------- PWA bits ---------- */
+  window.addEventListener('beforeinstallprompt', function (e) { e.preventDefault(); ui.installEvt = e; if (S && ui.tab === 'settings' && !ui.sheet) render(); });
+  if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol) && !window.__NO_SW__) {
+    window.addEventListener('load', function () { try { navigator.serviceWorker.register('sw.js').catch(function () { /* blocked in preview frames */ }); } catch (e) { /* ignore */ } });
+  }
+
+  render();
+})();
