@@ -192,9 +192,7 @@ textarea.exp{width:100%;font:12px/1.35 ui-monospace,SFMono-Regular,Menlo,Consola
 
 /* dragon mascot */
 .dragon{display:block;pointer-events:none;user-select:none;-webkit-user-drag:none}
-.rulescard,.withdragon{position:relative}
-.dragon.corner{position:absolute;right:8px;top:-24px;height:96px;width:auto;filter:drop-shadow(0 2px 3px rgba(0,0,0,.18))}
-.dragon.hist{position:absolute;right:2px;top:-18px;height:88px;width:auto;filter:drop-shadow(0 2px 3px rgba(0,0,0,.18))}
+.rulescard{position:relative;margin-top:26px}
+.dragon.corner{position:absolute;right:8px;top:-34px;height:140px;width:auto;filter:drop-shadow(0 3px 4px rgba(0,0,0,.18))}
 
-.withdragon>h2{min-height:64px;display:flex;align-items:flex-end}
-.rulescard>strong:first-of-type{min-height:52px}
+.rulescard>strong:first-of-type{min-height:88px}

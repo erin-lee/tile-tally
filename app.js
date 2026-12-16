@@ -484,8 +484,7 @@
         sub ? h('div', { class: 'small' }, sub) : null,
         en.kind === 'win' && en.valid ? h('div', { class: 'deltas' }, en.deltas.map(function (d, i) { return d ? h('span', { class: cls(d) }, nm(i) + ' ' + hkAmt(d, true)) : null; })) : null);
     });
-    return h('div', { class: 'withdragon' },
-      dragon('hist'),
+    return h('div', null,
       h('h2', null, 'Settle up'),
       h('div', { class: 'card stack' },
         h('div', null, [0, 1, 2, 3].map(function (i) {
@@ -917,8 +916,7 @@
         sub ? h('div', { class: 'small' }, sub) : null,
         en.valid ? h('div', { class: 'deltas' }, en.deltas.map(function (d, i) { return d ? h('span', { class: cls(d) }, nm(i) + ' ' + pf(d, true)) : null; })) : null);
     });
-    return h('div', { class: 'withdragon' },
-      dragon('hist'),
+    return h('div', null,
       h('h2', null, R.state.matchOver ? 'Final standings' : 'Standings'),
       h('div', { class: 'card stack' },
         order.map(function (f) {
