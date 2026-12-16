@@ -136,7 +136,6 @@
     var st = R.state;
     return h('div', null,
       h('div', { class: 'hdr' },
-        h('h1', null, 'Tile Tally'),
         h('small', null, E.WINDS[st.roundWind] + ' round · hand ' + st.handNo)),
       h('div', { class: 'checker', 'aria-hidden': 'true' }));
   }
@@ -354,7 +353,6 @@
       var el = document.getElementById('newp'); if (el && fromAdd) el.focus();
     }
     return h('div', { class: 'stack' },
-      h('div', { class: 'hdr' }, h('h1', null, 'Tile Tally')),
       h('div', { class: 'checker', 'aria-hidden': 'true' }),
       h('div', { class: 'card stack rulescard' },
         dragon('corner', rii),
@@ -400,7 +398,7 @@
   }
   function viewNoGame(tab) {
     var installed = window.matchMedia && matchMedia('(display-mode: standalone)').matches;
-    var head = [h('div', { class: 'hdr' }, h('h1', null, 'Tile Tally'), h('small', null, tab === 'history' ? 'History' : 'Settings')), h('div', { class: 'checker', 'aria-hidden': 'true' })];
+    var head = [h('div', { class: 'checker', 'aria-hidden': 'true' })];
     if (tab === 'history') return (ui.arch && viewArchive(ui.arch)) || h('div', { class: 'stack' }, head,
       h('div', { class: 'card stack' }, h('strong', null, 'No game yet'), h('div', { class: 'small mute' }, 'Hands, standings and exports show up here once a game is running.'),
         h('button', { class: 'btn primary', onclick: function () { ui.tab = 'table'; render(); window.scrollTo(0, 0); } }, 'Set up a game')),
@@ -843,7 +841,7 @@
   function headerR(R) {
     var st = R.state;
     return h('div', null,
-      h('div', { class: 'hdr' }, h('h1', null, 'Tile Tally'), h('small', null, roundLabel(st) + (st.honba ? ' · ' + st.honba + ' honba' : ''))),
+      h('div', { class: 'hdr' }, h('small', null, roundLabel(st) + (st.honba ? ' · ' + st.honba + ' honba' : ''))),
       h('div', { class: 'checker', 'aria-hidden': 'true' }));
   }
   function summaryR(en) {
@@ -1261,7 +1259,7 @@
     var sess = g.session, rii = sess.rules === 'riichi', R = replayFor(sess);
     var els = R.entries.slice().reverse().map(function (en) { return archRow(en, sess); });
     return h('div', { class: 'stack' },
-      h('div', { class: 'hdr' }, h('h1', null, 'Tile Tally'), h('small', null, 'Past game')),
+      h('div', { class: 'hdr' }, h('small', null, 'Past game')),
       h('div', { class: 'checker', 'aria-hidden': 'true' }),
       h('button', { class: 'btn small', onclick: function () { ui.arch = null; ui.exp = null; ui.delArch = null; render(); window.scrollTo(0, 0); } }, '← All games'),
       h('div', { class: 'card stack' },
