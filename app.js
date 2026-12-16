@@ -38,10 +38,16 @@
     'Yayoi Kusama', 'Paula Rego', 'Alma Thomas', 'Faith Ringgold', 'Jenny Saville', 'Cecily Brown', 'Marlene Dumas', 'Kara Walker', 'Amrita Sher-Gil', 'Remedios Varo', 'Carrington', 'Dorothea Tanning',
     'Anguissola', 'Rosa Bonheur', 'Judith Leyster', 'Rachel Ruysch', 'Kauffman', 'Suzanne Valadon', 'Gabriele Münter', 'Sonia Delaunay', 'Goncharova', 'Lavinia Fontana', 'Clara Peeters', 'Emily Carr',
     'Grace Hartigan', 'de Kooning', 'Joan Brown', 'Vanessa Bell', 'Gwen John', 'Laura Knight', 'Bridget Riley', 'Amy Sherald', 'Yiadom-Boakye', 'Akunyili Crosby', 'Kngwarreye', 'Maria Prymachenko'];
-  function isArtist(n) { return ARTISTS.indexOf(n) >= 0; }
+  var TV_NAMES = ['Rachel Green', 'Monica Geller', 'Phoebe Buffay', 'Elaine Benes', 'Pam Beesly', 'Angela Martin', 'Phyllis Vance', 'Kelly Kapoor', 'Meredith Palmer', 'Erin Hannon',
+    'Leslie Knope', 'April Ludgate', 'Ann Perkins', 'Donna Meagle', 'Carrie Bradshaw', 'Samantha Jones', 'Charlotte York', 'Miranda Hobbes'];
+  var PSETS = [['painters', '🎨 Painters'], ['tv', '📺 TV'], ['mix', '🎲 Mix']];
+  var practiceSet = (function () { try { var v = localStorage.getItem('faantally.practiceset.v1'); return v === 'tv' || v === 'mix' ? v : 'painters'; } catch (e) { return 'painters'; } })();
+  function setPracticeSet(v) { practiceSet = v; try { localStorage.setItem('faantally.practiceset.v1', v); } catch (e) { /* ignore */ } }
+  function practicePool() { return practiceSet === 'tv' ? TV_NAMES : practiceSet === 'mix' ? ARTISTS.concat(TV_NAMES) : ARTISTS; }
+  function isArtist(n) { return ARTISTS.indexOf(n) >= 0 || TV_NAMES.indexOf(n) >= 0; }
   function artistSeats(seats, reroll) {
     var out = seats.slice(), taken = out.filter(function (n, i) { return n && !(reroll && isArtist(n)); });
-    var pool = ARTISTS.filter(function (n) { return taken.indexOf(n) < 0; });
+    var pool = practicePool().filter(function (n) { return taken.indexOf(n) < 0; });
     for (var i = 0; i < 4; i++) {
       if (out[i] && !(reroll && isArtist(out[i]))) continue;
       var k = Math.floor(Math.random() * pool.length); out[i] = pool.splice(k, 1)[0];
@@ -375,7 +381,10 @@
         h('div', { class: 'switch' },
           h('input', { type: 'checkbox', id: 'practice', checked: !!st.practice, onchange: function (e) { setPractice(st, e.target.checked); } }),
           h('label', { for: 'practice' }, 'Practice game')),
-        st.practice ? h('button', { class: 'btn small', onclick: function () { st.seats = artistSeats(st.seats, true); st.roll = null; st.wall = null; render(); } }, '🎨 Shuffle painters') : null),
+        st.practice ? h('div', { class: 'seg' }, PSETS.map(function (o) {
+          return h('button', { class: practiceSet === o[0] ? 'on' : '', onclick: function () { setPracticeSet(o[0]); st.seats = artistSeats(st.seats, true); st.roll = null; st.wall = null; render(); } }, o[1]);
+        })) : null,
+        st.practice ? h('button', { class: 'btn small', onclick: function () { st.seats = artistSeats(st.seats, true); st.roll = null; st.wall = null; render(); } }, '🎲 Shuffle names') : null),
       st.practice ? null : h('div', { class: 'card stack' },
         h('strong', null, 'Your players'),
         rosterEditor(st.seats, pick)),
