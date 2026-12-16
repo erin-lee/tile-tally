@@ -315,7 +315,8 @@
         var bx = from === 'right' ? x0 + (N - cutK) * step - 1 : x0 + cutK * step - 1, dir = from === 'right' ? -1 : 1, ay = Y0 - 14;
         svg += '<line class="wc" x1="' + bx + '" y1="' + (Y0 - 8) + '" x2="' + bx + '" y2="' + (Y0 + 19) + '"/>';
         svg += '<polygon class="wa" points="' + (bx + dir * 2) + ',' + (ay - 3) + ' ' + (bx + dir * 14) + ',' + (ay - 3) + ' ' + (bx + dir * 14) + ',' + (ay - 7) + ' ' + (bx + dir * 22) + ',' + ay + ' ' + (bx + dir * 14) + ',' + (ay + 7) + ' ' + (bx + dir * 14) + ',' + (ay + 3) + ' ' + (bx + dir * 2) + ',' + (ay + 3) + '"/>';
-        svg += '<text class="ws2" x="' + bx + '" y="' + (Y0 + 34) + '" text-anchor="middle" transform="rotate(' + (-ang[i]) + ' ' + bx + ' ' + (Y0 + 30) + ')">✂</text>';
+        var sx = bx - dir * 13;
+        svg += '<text class="ws2" x="' + sx + '" y="' + (ay + 5) + '" text-anchor="middle" transform="rotate(' + (-ang[i]) + ' ' + sx + ' ' + ay + ')">✂</text>';
       }
       svg += '</g>';
     }
@@ -328,7 +329,7 @@
     svg += '<text class="wsum" x="' + C + '" y="' + (C + 14) + '" text-anchor="middle" font-size="44">' + sum + '</text><text class="wn" x="' + C + '" y="' + (C + 34) + '" text-anchor="middle" font-size="11">stacks</text>';
     var el = h('div', { class: 'stack', style: 'gap:8px' });
     var cap = 'Dice total ' + sum + ' (' + pe(st.seats[st.dealer]) + ' = 1) → ' + pe(st.seats[owner]) + '’s wall. Count ' + c1 + ' stacks from its ' + from + ' end' + (spill ? ', then ' + c2 + ' more onto ' + pe(st.seats[spillSeat]) + '’s wall' : '') + ' and cut there ✂. ' + (rii ? '17' : '18') + ' stacks per wall.';
-    el.append(h('div', { class: 'wallbox', role: 'img', 'aria-label': cap }), h('div', { class: 'small' }, cap), h('div', { class: 'note', style: 'margin-top:0' }, 'Highlighted stacks are the ones you count, from the wall owner’s right end. The seven stacks to the right of the cut become the ' + (rii ? 'dead wall (wanpai).' : 'dead wall.')));
+    el.append(h('div', { class: 'wallbox', role: 'img', 'aria-label': cap }), h('div', { class: 'small' }, cap), h('div', { class: 'note', style: 'margin-top:0' }, 'Highlighted stacks are the ones you count, from the wall owner’s right end. ' + (rii ? 'The seven stacks to the right of the cut become the dead wall (wanpai).' : 'Dealing starts at the cut.')));
     el.firstChild.innerHTML = '<svg viewBox="0 0 380 380" width="100%" style="max-width:380px;display:block;margin:0 auto" aria-hidden="true">' + svg + '</svg>';
     return el;
   }
