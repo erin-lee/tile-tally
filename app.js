@@ -10,7 +10,7 @@
   var S = load();
   var roster = loadRoster();
   if (!roster.length && S) { roster = S.players.slice(); saveRoster(); }
-  var ui = { tab: 'table', sheet: null, confirm: null, setup: null, installEvt: null, copied: false };
+  var ui = { tab: 'table', sheet: null, confirm: null, setup: null, installEvt: null, copied: false, bk: null, bkRestore: null, histView: 'games', statsRules: null, resOpen: false, resCache: null };
 
   /* ---------- helpers ---------- */
   function h(tag, props) {
@@ -345,6 +345,7 @@
         ui.tab === 'table' ? (rii ? viewTableR(R) : viewTable(R)) : ui.tab === 'history' ? ((ui.arch && viewArchive(ui.arch)) || (rii ? viewHistoryR(R) : viewHistory(R))) : viewSettings(R), nav());
     }
     window.scrollTo(0, y);
+    syncWakeLock();
   }
   function header(R) {
     var st = R.state;
@@ -624,6 +625,8 @@
     return h('div', { class: 'stack' }, head,
       h('h2', null, 'Player list'),
       h('div', { class: 'card stack' }, h('div', { class: 'note', style: 'margin-top:0' }, 'Saved on this device. Pick from this list when you set up a game.'), rosterEditor(null, null)),
+      h('h2', null, 'Backup'),
+      backupCard(),
       h('div', { class: 'note' }, 'Game rules and scoring options are in Settings once a game has started.'));
   }
   function startGame() {
@@ -663,6 +666,7 @@
       st.matchOver
         ? h('div', { class: 'stack' },
           h('div', { class: 'banner' }, 'Match complete — four rounds played.'),
+          resultsCard(S, R),
           h('button', { class: 'btn primary big', onclick: function () { S.hands.push({ id: uid(), type: 'newMatch', at: Date.now() }); save(); render(); } }, 'Start next match'),
           h('button', { class: 'btn', onclick: function () { ui.tab = 'history'; render(); window.scrollTo(0, 0); } }, 'See settle-up'))
         : h('div', { class: 'stack' },
@@ -707,7 +711,9 @@
           return h('div', { class: 'row between' }, h('span', null, nm(i)), h('strong', { class: cls(R.totals[i]) }, hkAmt(R.totals[i], true, true)));
         })),
         tr.length ? h('div', { class: 'small' }, tr.map(function (t) { return h('div', null, nm(t.from) + ' pays ' + nm(t.to) + ' ' + hkAmt(t.amt, false, true)); })) : h('div', { class: 'small mute' }, 'Everyone is even.'),
-        h('button', { class: 'btn small', onclick: function () { copySummary(R, tr); } }, ui.copied ? 'Copied' : 'Copy summary')),
+        h('button', { class: 'btn small', onclick: function () { copySummary(R, tr); } }, ui.copied ? 'Copied' : 'Copy summary'),
+        resToggleBtn()),
+      ui.resOpen ? resultsCard(S, R) : null,
       h('h2', null, 'Hands'),
       S.startedAt ? h('div', { class: 'small mute', style: 'margin:-4px 2px 8px' }, 'Game started ' + fmtWhen(S.startedAt, true)) : null,
       R.entries.length ? groupHistory(R, rows, false) : h('div', { class: 'card mute' }, 'No hands yet. Add one from the Table tab.'),
@@ -788,6 +794,10 @@
       })),
       h('h2', null, 'Player list'),
       h('div', { class: 'card stack' }, h('div', { class: 'note', style: 'margin-top:0' }, 'Saved on this device. Pick from this list when you start a new game.'), rosterEditor(null, null)),
+      h('h2', null, 'Screen'),
+      wakeCard(),
+      h('h2', null, 'Backup'),
+      backupCard(),
       h('h2', null, 'Game'),
       h('div', { class: 'card stack' },
         ui.confirm === 'reset'
@@ -854,6 +864,7 @@
     if (d.type === 'draw') {
       kids.push(h('div', { class: 'card sec' }, 'Drawn hands pay nothing and the dealer stays.'));
     } else {
+      kids.push(quickSection(section));
       kids.push(section('Winner', null, h('div', { class: 'seg' }, [0, 1, 2, 3].map(function (i) {
         var seat = (i - ctx.dealer + 4) % 4;
         return h('button', { class: d.winner === i ? 'on' : '', onclick: function () { upd(function (x) { x.winner = i; if (x.discarder === i) x.discarder = null; }); } },
@@ -1094,6 +1105,7 @@
       st.matchOver
         ? h('div', { class: 'stack' },
           h('div', { class: 'banner' }, 'Game over.'),
+          resultsCard(S, R),
           h('button', { class: 'btn primary big', onclick: function () { ui.tab = 'history'; render(); window.scrollTo(0, 0); } }, 'See final standings'),
           ui.confirm === 'reset'
             ? h('div', { class: 'card stack' }, h('div', { class: 'err' }, S.practice ? 'Discard this practice game and go back to setup?' : 'Save this game to Past games and start a new one?'),
@@ -1143,7 +1155,9 @@
         }),
         h('div', { class: 'note' }, 'Score = (points − ' + pf(G.returnPoints) + ') ÷ 1,000 + uma' + (G.returnPoints > G.startPoints ? ' + oka for 1st' : '') + '.' + (R.state.pot && G.leftoverSticksToTop ? ' ' + R.state.pot + ' stick(s) on the table go to 1st.' : '')),
         tr.length ? h('div', { class: 'small' }, tr.map(function (t) { return h('div', null, nm(t.from) + ' pays ' + nm(t.to) + ' ' + money(t.amt, false, G.currency)); })) : null,
-        h('button', { class: 'btn small', onclick: function () { copySummaryR(order, tr); } }, ui.copied ? 'Copied' : 'Copy summary')),
+        h('button', { class: 'btn small', onclick: function () { copySummaryR(order, tr); } }, ui.copied ? 'Copied' : 'Copy summary'),
+        resToggleBtn()),
+      ui.resOpen ? resultsCard(S, R) : null,
       h('h2', null, 'Hands'),
       S.startedAt ? h('div', { class: 'small mute', style: 'margin:-4px 2px 8px' }, 'Game started ' + fmtWhen(S.startedAt, true)) : null,
       R.entries.length ? groupHistory(R, rows, true) : h('div', { class: 'card mute' }, 'No hands yet. Add one from the Table tab.'),
@@ -1270,6 +1284,7 @@
       }
       kids.push(h('div', { class: 'card sec small mute' }, d.drawType === 'abortive' ? 'The dealer stays and the honba count goes up. Riichi sticks stay on the table.' : 'Noten players pay tenpai players. The dealer stays only if they were tenpai. Honba goes up either way.'));
     } else {
+      kids.push(quickSection(section));
       kids.push(section('Winner', null, h('div', { class: 'seg' }, [0, 1, 2, 3].map(function (i) {
         var seat = (i - ctx.dealer + 4) % 4;
         return h('button', { class: d.winner === i ? 'on' : '', onclick: function () { upd(function (x) { x.winner = i; if (x.discarder === i) x.discarder = null; if (!x.riichiBy[i]) { x.input.doubleRiichi = false; x.input.ippatsu = false; } }); } },
@@ -1444,12 +1459,16 @@
   function pastGamesCard() {
     var list = loadArchive();
     if (!list.length) return null;
-    return h('div', null, h('h2', null, 'Past games'), list.map(function (g) {
+    var view = ui.histView === 'stats' ? 'stats' : 'games';
+    function tab(id, label) { return h('button', { class: view === id ? 'on' : '', 'aria-pressed': view === id ? 'true' : 'false', onclick: function () { ui.histView = id; render(); } }, label); }
+    return h('div', { class: 'stack' }, h('h2', null, view === 'stats' ? 'Player stats' : 'Past games'),
+      h('div', { class: 'seg two', role: 'group', 'aria-label': 'Past games view' }, tab('games', 'Games'), tab('stats', 'Player stats')),
+      view === 'stats' ? statsView(list) : h('div', null, list.map(function (g) {
       return h('button', { class: 'gcard', onclick: function () { ui.arch = g.id; ui.exp = null; render(); window.scrollTo(0, 0); } },
         h('div', { class: 'row between' }, h('strong', null, fmtWhen(g.startedAt, true)), h('span', { class: 'pill' }, g.rules === 'riichi' ? 'Riichi' : 'Hong Kong')),
         h('div', { class: 'small mute' }, g.players.map(pe).join(' · ') + ' · ' + pl(g.hands, 'hand') + (g.over ? ' · finished' : '')),
         h('div', { class: 'gst' }, g.standings.map(function (x, i) { return h('span', null, (i + 1) + '. ' + pe(x.name) + ' ', h('b', null, x.a), x.b ? ' ' + x.b : ''); })));
-    }));
+    })));
   }
   function archRow(en, sess) {
     var rii = sess.rules === 'riichi', P = sess.players.map(pe), title, sub = '';
@@ -1485,6 +1504,8 @@
         h('div', { class: 'row between' }, h('strong', null, fmtWhen(g.startedAt, true)), h('span', { class: 'pill' }, rii ? 'Riichi' : 'Hong Kong')),
         h('div', { class: 'small mute' }, g.players.map(pe).join(' · ') + ' · ' + pl(g.hands, 'hand') + (g.over ? ' · finished' : '')),
         g.standings.map(function (x, i) { return h('div', { class: 'row between' }, h('span', null, (i + 1) + '. ' + pe(x.name)), h('span', { class: 'small' }, h('strong', null, x.a), x.b ? ' ' + x.b : '')); })),
+      resToggleBtn(),
+      ui.resOpen ? resultsCard(sess, R) : null,
       h('h2', null, 'Hands'),
       R.entries.length ? groupHistory(R, els, rii) : h('div', { class: 'card mute' }, 'No hands in this game.'),
       exportCard(R, sess),
@@ -1600,6 +1621,421 @@
         } }, 'Copy')));
     }
     return h('div', { class: 'expwrap' + (kind ? ' open' : '') }, kids);
+  }
+
+  /* ---------- full backup / restore ---------- */
+  var BACKUP_AT_KEY = 'faantally.lastbackup.v1';
+  function backupKeys() { return [KEY, ROSTER_KEY, LAST_KEY, EMOJI_KEY, MODE_KEY, ARCH_KEY]; }
+  function buildBackup() {
+    var data = {};
+    backupKeys().forEach(function (k) {
+      try { var raw = localStorage.getItem(k); if (raw != null) data[k] = JSON.parse(raw); } catch (e) { /* skip anything unreadable */ }
+    });
+    return JSON.stringify({ app: 'Tile Tally', type: 'backup', format: 1, exportedAt: new Date().toISOString(), data: data }, null, 1);
+  }
+  function checkBackup(text) {
+    var o;
+    try { o = JSON.parse(text); } catch (e) { return { error: 'That isn’t a valid backup (it couldn’t be read as JSON).' }; }
+    if (!o || o.app !== 'Tile Tally' || o.type !== 'backup' || !o.data || typeof o.data !== 'object' || Array.isArray(o.data))
+      return { error: 'That isn’t a Tile Tally backup. Per-game CSV/JSON exports can’t be restored; use a backup saved from this section.' };
+    if (o.format !== 1) return { error: 'This backup uses a format this version doesn’t understand.' };
+    function isObj(v) { return !!v && typeof v === 'object' && !Array.isArray(v); }
+    var rules = {};
+    rules[KEY] = function (v) { return isObj(v) && !v.practice && Array.isArray(v.players) && Array.isArray(v.hands); };
+    rules[ARCH_KEY] = Array.isArray;
+    rules[ROSTER_KEY] = Array.isArray;
+    rules[LAST_KEY] = Array.isArray;
+    rules[EMOJI_KEY] = isObj;
+    rules[MODE_KEY] = isObj;
+    var ok = {}, skipped = 0;
+    Object.keys(o.data).forEach(function (k) {
+      if (!Object.prototype.hasOwnProperty.call(rules, k)) return;
+      if (rules[k](o.data[k])) ok[k] = o.data[k]; else skipped++;
+    });
+    if (ok[ARCH_KEY]) ok[ARCH_KEY] = ok[ARCH_KEY].slice(0, 60);
+    if (!Object.keys(ok).length) return { error: 'This backup has nothing usable in it.' };
+    return {
+      ok: ok, skipped: skipped, exportedAt: o.exportedAt || null,
+      games: ok[ARCH_KEY] ? ok[ARCH_KEY].length : 0,
+      current: ok[KEY] ? ok[KEY].hands.length : null,
+      players: ok[ROSTER_KEY] ? ok[ROSTER_KEY].length : 0
+    };
+  }
+  function applyBackup(chk) {
+    var keys = backupKeys(), old = {};
+    keys.forEach(function (k) { try { old[k] = localStorage.getItem(k); } catch (e) { old[k] = null; } });
+    try {
+      keys.forEach(function (k) {
+        if (chk.ok[k] !== undefined) localStorage.setItem(k, JSON.stringify(chk.ok[k])); else localStorage.removeItem(k);
+      });
+    } catch (e) {
+      keys.forEach(function (k) { try { if (old[k] == null) localStorage.removeItem(k); else localStorage.setItem(k, old[k]); } catch (e2) { /* nothing more to do */ } });
+      toast('Couldn’t restore: this device’s storage refused it. Nothing was changed.');
+      return false;
+    }
+    try { location.reload(); } catch (e) { toast('Restored. Close and reopen the app.'); }
+    return true;
+  }
+  function lastBackupAt() { try { var t = Number(localStorage.getItem(BACKUP_AT_KEY)); return t > 0 ? t : 0; } catch (e) { return 0; } }
+  function markBackup() { try { localStorage.setItem(BACKUP_AT_KEY, String(Date.now())); } catch (e) { /* ignore */ } }
+  function saveBackupFile() {
+    var text = buildBackup(), fname = 'tile-tally-backup-' + isoLocal(Date.now())[0] + '.json';
+    function download() {
+      try {
+        var a = document.createElement('a');
+        a.href = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
+        a.download = fname; document.body.append(a); a.click(); a.remove();
+        markBackup(); toast('Backup download started. If nothing happens, use Show text and copy it.');
+      } catch (e) { ui.bk = 'text'; render(); toast('Download isn’t available here. Copy the text instead.'); }
+    }
+    try {
+      var f = new File([text], fname, { type: 'application/json' });
+      if (navigator.canShare && navigator.canShare({ files: [f] })) {
+        navigator.share({ files: [f], title: 'Tile Tally backup' }).then(function () { markBackup(); render(); }, function (e) { if (!e || e.name !== 'AbortError') download(); });
+        return;
+      }
+    } catch (e) { /* fall back to a plain download */ }
+    download();
+  }
+  function stageRestore(text) { ui.bkRestore = checkBackup(String(text || '')); render(); }
+  function backupCard() {
+    var last = lastBackupAt(), kids = [];
+    kids.push(h('div', { class: 'note', style: 'margin-top:0' }, 'Your games, past games and player list live only on this device. Save a backup to move to a new phone or recover if the browser clears its data.'));
+    kids.push(h('div', { class: 'small mute' }, last ? 'Last backup saved: ' + new Date(last).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' }) : 'No backup saved yet.'));
+    kids.push(h('div', { class: 'row wrap' },
+      h('button', { class: 'btn small primary', onclick: saveBackupFile }, 'Save backup'),
+      h('button', { class: 'btn small' + (ui.bk === 'text' ? ' on' : ''), onclick: function () { ui.bk = ui.bk === 'text' ? null : 'text'; render(); } }, 'Show text')));
+    if (ui.bk === 'text') {
+      var text = buildBackup();
+      kids.push(h('textarea', { class: 'exp', readonly: true, rows: 5, 'aria-label': 'Backup text', onfocus: function (e) { e.target.select(); } }, text));
+      kids.push(h('button', { class: 'btn small', onclick: function () {
+        var ta = document.querySelector('textarea.exp');
+        function fallback() { try { ta.focus(); ta.select(); document.execCommand('copy'); markBackup(); toast('Copied.'); } catch (e) { toast('Select the text and copy it.'); } }
+        try { navigator.clipboard.writeText(text).then(function () { markBackup(); toast('Copied.'); }, fallback); } catch (e) { fallback(); }
+      } }, 'Copy'));
+    }
+    kids.push(h('label', { class: 'f', for: 'bkfile' }, 'Restore from a backup file'));
+    kids.push(h('input', { type: 'file', id: 'bkfile', accept: '.json,application/json', onchange: function (e) {
+      var f = e.target.files && e.target.files[0]; if (!f) return;
+      if (f.size > 5000000) { toast('That file is too large to be a Tile Tally backup.'); return; }
+      var r = new FileReader();
+      r.onload = function () { stageRestore(r.result); };
+      r.onerror = function () { toast('Couldn’t read that file.'); };
+      r.readAsText(f);
+    } }));
+    kids.push(h('label', { class: 'f', for: 'bkpaste' }, 'Or paste backup text'));
+    kids.push(h('textarea', { id: 'bkpaste', rows: 3, placeholder: 'Paste backup text here' }));
+    kids.push(h('button', { class: 'btn small', onclick: function () { stageRestore(document.getElementById('bkpaste').value); } }, 'Check backup'));
+    var chk = ui.bkRestore;
+    if (chk && chk.error) {
+      kids.push(h('div', { class: 'err' }, chk.error));
+      kids.push(h('button', { class: 'btn small', onclick: function () { ui.bkRestore = null; render(); } }, 'Dismiss'));
+    } else if (chk) {
+      var parts = [];
+      if (chk.current != null) parts.push('a game in progress (' + chk.current + ' hand' + (chk.current === 1 ? '' : 's') + ')');
+      parts.push(chk.games + ' past game' + (chk.games === 1 ? '' : 's'));
+      parts.push(chk.players + ' saved player' + (chk.players === 1 ? '' : 's'));
+      kids.push(h('div', { class: 'stack' },
+        h('div', { class: 'err' }, 'This backup has ' + parts.join(', ') + '. Restoring replaces everything on this device' + (S && S.hands.length ? ', including the game you’re playing now' : '') + '.' + (chk.skipped ? ' ' + chk.skipped + ' damaged item' + (chk.skipped === 1 ? ' was' : 's were') + ' left out.' : '')),
+        h('div', { class: 'row' },
+          h('button', { class: 'btn danger', onclick: function () { var c = ui.bkRestore; ui.bkRestore = null; if (!applyBackup(c)) render(); } }, 'Yes, restore'),
+          h('button', { class: 'btn', onclick: function () { ui.bkRestore = null; render(); } }, 'Cancel'))));
+    }
+    return h('div', { class: 'card stack' }, kids);
+  }
+
+  /* ---------- player stats (from saved past games) ---------- */
+  function computeStats(list, replayFn) {
+    var out = { hk: { games: 0, by: {}, pairs: {} }, riichi: { games: 0, by: {}, pairs: {} } };
+    list.forEach(function (g) {
+      var sess = g && g.session;
+      if (!sess || !Array.isArray(sess.players) || !Array.isArray(sess.hands)) return;
+      var rii = g.rules === 'riichi', bucket = out[rii ? 'riichi' : 'hk'], R;
+      try { R = replayFn(sess); } catch (e) { return; }
+      var played = R.entries.filter(function (en) { return en.kind === 'draw' || (en.kind === 'win' && en.valid && en.sc); });
+      if (!played.length) return;
+      bucket.games++;
+      function P(i) {
+        var name = sess.players[i];
+        if (!name) return null;
+        return bucket.by[name] || (bucket.by[name] = { name: name, games: 0, firsts: 0, finishSum: 0, ranked: 0, hands: 0, wins: 0, selfDraws: 0, dealtIn: 0, best: null });
+      }
+      var seen = {};
+      [0, 1, 2, 3].forEach(function (i) {
+        var p = P(i); if (!p || seen[p.name]) return; seen[p.name] = true;
+        p.games++;
+        var rank = -1;
+        (g.standings || []).some(function (x, r) { if (x && x.name === p.name) { rank = r + 1; return true; } return false; });
+        if (rank > 0) { p.ranked++; p.finishSum += rank; if (rank === 1) p.firsts++; }
+      });
+      played.forEach(function (en) {
+        [0, 1, 2, 3].forEach(function (i) { var p = P(i); if (p) p.hands++; });
+        if (en.kind !== 'win') return;
+        var w = P(en.rec.winner); if (!w) return;
+        w.wins++;
+        if (en.rec.winType === 'discard') {
+          var d = P(en.rec.discarder);
+          if (d) { d.dealtIn++; var pk = JSON.stringify([d.name, w.name]); bucket.pairs[pk] = (bucket.pairs[pk] || 0) + 1; }
+        } else w.selfDraws++;
+        var sc = en.sc, val, label;
+        if (rii) {
+          val = sc.base || 0;
+          label = handName(sc) + (sc.yaku && sc.yaku.length ? ' · ' + sc.yaku.slice(0, 2).map(function (y) { return y.label; }).join(', ') : '');
+        } else {
+          val = sc.total || 0;
+          label = sc.total + ' pts' + (sc.capped ? ' (capped)' : '') + (sc.items && sc.items.length ? ' · ' + sc.items.slice().sort(function (a, b) { return b.pts - a.pts; }).slice(0, 2).map(function (x) { return x.label; }).join(', ') : '');
+        }
+        if (!w.best || val > w.best.val) w.best = { val: val, label: label };
+      });
+    });
+    return out;
+  }
+  function statsView(list) {
+    var all = computeStats(list, replayFor);
+    var kinds = [['hk', 'Hong Kong'], ['riichi', 'Riichi']].filter(function (k) { return all[k[0]].games > 0; });
+    if (!kinds.length) return h('div', { class: 'card small mute' }, 'Stats appear once a saved game has at least one hand.');
+    var cur = kinds.some(function (k) { return k[0] === ui.statsRules; }) ? ui.statsRules
+      : kinds.slice().sort(function (a, b) { return all[b[0]].games - all[a[0]].games; })[0][0];
+    var b = all[cur];
+    function pct(n, d) { return d ? Math.round(100 * n / d) + '%' : '—'; }
+    var people = Object.keys(b.by).map(function (k) { return b.by[k]; }).sort(function (x, y) { return y.games - x.games || y.wins - x.wins || x.name.localeCompare(y.name); });
+    var pairs = Object.keys(b.pairs).map(function (k) { var x = JSON.parse(k); return { from: x[0], to: x[1], n: b.pairs[k] }; })
+      .sort(function (x, y) { return y.n - x.n || x.from.localeCompare(y.from) || x.to.localeCompare(y.to); }).slice(0, 6);
+    return h('div', { class: 'stack' },
+      kinds.length > 1 ? h('div', { class: 'seg two', role: 'group', 'aria-label': 'Ruleset' }, kinds.map(function (k) {
+        return h('button', { class: cur === k[0] ? 'on' : '', 'aria-pressed': cur === k[0] ? 'true' : 'false', onclick: function () { ui.statsRules = k[0]; render(); } }, k[1]);
+      })) : null,
+      pairs.length ? h('div', { class: 'card stack' },
+        h('strong', null, 'Head to head'),
+        h('div', { class: 'small mute' }, 'Who dealt in to whom the most (wins off a discard)'),
+        pairs.map(function (x) { return h('div', { class: 'row between' }, h('span', null, pe(x.from) + ' → ' + pe(x.to)), h('b', null, pl(x.n, 'time'))); })) : null,
+      people.map(function (p) {
+        return h('div', { class: 'card stack' },
+          h('div', { class: 'row between' }, h('strong', null, pe(p.name)), h('span', { class: 'pill' }, pl(p.games, 'game'))),
+          h('div', { class: 'small' }, 'Finished 1st ' + pl(p.firsts, 'time') + (p.ranked ? ' · average finish ' + (p.finishSum / p.ranked).toFixed(1) : '')),
+          h('div', { class: 'small' }, 'Won ' + p.wins + ' of ' + pl(p.hands, 'hand') + ' (' + pct(p.wins, p.hands) + ') · self-drawn ' + pct(p.selfDraws, p.wins) + ' of wins'),
+          h('div', { class: 'small' }, 'Dealt in ' + pl(p.dealtIn, 'time') + ' (' + pct(p.dealtIn, p.hands) + ' of hands)'),
+          p.best ? h('div', { class: 'small mute' }, 'Best hand: ' + p.best.label) : null);
+      }),
+      h('div', { class: 'note' }, 'Counts your ' + pl(b.games, (cur === 'hk' ? 'Hong Kong' : 'Riichi') + ' game') + ' in Past games (the latest 60 are kept). The game in progress joins when you start a new one.'));
+  }
+
+  /* ---------- keep the screen on during a game ---------- */
+  var WAKE_KEY = 'faantally.wakelock.v1';
+  var wake = { sentinel: null, busy: false, failed: false, wanted: (function () { try { return localStorage.getItem(WAKE_KEY) !== 'off'; } catch (e) { return true; } })() };
+  function wakeSupported() { return !!(navigator.wakeLock && navigator.wakeLock.request); }
+  function syncWakeLock() {
+    var want = wake.wanted && !!S && document.visibilityState === 'visible' && wakeSupported();
+    if (!want) {
+      if (wake.sentinel) { var old = wake.sentinel; wake.sentinel = null; try { old.release().catch(function () { /* already released */ }); } catch (e) { /* ignore */ } }
+      return;
+    }
+    if (wake.sentinel || wake.busy || wake.failed) return;
+    wake.busy = true;
+    navigator.wakeLock.request('screen').then(function (s) {
+      wake.busy = false; wake.sentinel = s;
+      s.addEventListener('release', function () { if (wake.sentinel === s) wake.sentinel = null; });
+      if (!(wake.wanted && S)) syncWakeLock();
+    }, function () {
+      wake.busy = false; wake.failed = true;
+      if (S && ui.tab === 'settings' && !ui.sheet) render();
+    });
+  }
+  function setWake(on) {
+    wake.wanted = on; wake.failed = false;
+    try { localStorage.setItem(WAKE_KEY, on ? 'on' : 'off'); } catch (e) { /* ignore */ }
+    syncWakeLock(); render();
+  }
+  document.addEventListener('visibilitychange', function () { wake.failed = false; syncWakeLock(); });
+  function wakeCard() {
+    var sup = wakeSupported(), on = wake.wanted;
+    function b(val, label) { return h('button', { class: on === val ? 'on' : '', 'aria-pressed': on === val ? 'true' : 'false', onclick: function () { setWake(val); } }, label); }
+    return h('div', { class: 'card stack' },
+      h('div', { class: 'note', style: 'margin-top:0' }, sup ? 'Stops the screen dimming and locking while a game is open. It lets go when you switch apps or lock the phone.' : 'This browser can’t keep the screen on. Raise the auto-lock time in your phone’s settings instead.'),
+      sup ? h('div', { class: 'seg two', role: 'group', 'aria-label': 'Keep screen on' }, b(true, 'Keep screen on'), b(false, 'Let it sleep')) : null,
+      sup && on && wake.failed ? h('div', { class: 'err' }, 'The browser wouldn’t allow it just now (battery saver or an embedded preview can block it). Switching the option off and on tries again.') : null);
+  }
+
+  /* ---------- shareable results card ---------- */
+  function resultsData(sess, R) {
+    var rii = sess.rules === 'riichi', G = sess.settings, rows = [], settle = [];
+    function P(i) { return pe(sess.players[i]); }
+    if (rii) {
+      var fs = RI.finalScores(R.totals, sess, R.state.pot);
+      rows = fs.slice().sort(function (a, b) { return a.rank - b.rank; }).map(function (f) {
+        return { rank: f.rank, name: P(f.idx), main: pf(f.points) + ' pts', sub: fmtScore(f.score) + (G.moneyPer1000 ? ' · ' + money(f.money, true, G.currency) : ''), val: f.score };
+      });
+      if (G.moneyPer1000) settle = E.settleUp(fs.map(function (f) { return f.money; })).map(function (t) { return P(t.from) + ' pays ' + P(t.to) + ' ' + money(t.amt, false, G.currency); });
+    } else {
+      rows = [0, 1, 2, 3].sort(function (a, b) { return R.totals[b] - R.totals[a]; }).map(function (i, r) {
+        return { rank: r + 1, name: P(i), main: hkAmt(R.totals[i], true, true, sess), sub: '', val: R.totals[i] };
+      });
+      settle = E.settleUp(R.totals).map(function (t) { return P(t.from) + ' pays ' + P(t.to) + ' ' + hkAmt(t.amt, false, true, sess); });
+    }
+    var when = sess.startedAt || Date.now(), date;
+    try { date = new Date(when).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }); } catch (e) { date = ''; }
+    return {
+      riichi: rii, rules: rii ? 'Riichi' : 'Hong Kong', date: date, over: !!R.state.matchOver,
+      hands: R.entries.filter(function (en) { return en.kind === 'win' || en.kind === 'draw'; }).length, rows: rows, settle: settle
+    };
+  }
+  function resultsText(d) {
+    var lines = ['Tile Tally · ' + d.rules, d.date + ' · ' + pl(d.hands, 'hand') + (d.over ? ' · final' : ''), ''];
+    d.rows.forEach(function (r) { lines.push(r.rank + '. ' + r.name + '  ' + r.main + (r.sub ? ' (' + r.sub + ')' : '')); });
+    if (d.settle.length) { lines.push('', 'Settle up:'); d.settle.forEach(function (l) { lines.push('• ' + l); }); }
+    return lines.join('\n');
+  }
+  function drawResults(d) {
+    var W = 1080, pad = 64, rowH = 124, top = 300, settleH = d.settle.length ? 96 + d.settle.length * 54 : 0;
+    var H = top + d.rows.length * rowH + settleH + 130;
+    var T = d.riichi ? { bg: '#fff3f9', card: '#ffffff', ink: '#3a1028', mute: '#8a5a72', accent: '#ff2d95', line: '#f4c7dd' }
+                     : { bg: '#fbf7e8', card: '#fffdf6', ink: '#1d3a24', mute: '#5f7a66', accent: '#2fb34e', line: '#d6e4c9' };
+    var c = document.createElement('canvas'); c.width = W; c.height = H;
+    var g = c.getContext('2d'), FONT = 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
+    g.fillStyle = T.bg; g.fillRect(0, 0, W, H);
+    // checkerboard band
+    var sq = 36;
+    for (var y = 0; y < 2; y++) for (var x = 0; x * sq < W; x++) { g.fillStyle = (x + y) % 2 ? T.bg : T.accent; g.fillRect(x * sq, y * sq, sq, sq); }
+    function fit(text, maxW, font) { g.font = font; if (g.measureText(text).width <= maxW) return text; while (text.length > 1 && g.measureText(text + '…').width > maxW) text = text.slice(0, -1); return text + '…'; }
+    function rr(x, y, w, h, r) { g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); }
+    g.textBaseline = 'alphabetic';
+    g.fillStyle = T.ink; g.font = '800 76px ' + FONT; g.fillText('Tile Tally', pad, 176);
+    g.fillStyle = T.mute; g.font = '600 34px ' + FONT;
+    g.fillText(d.rules + ' · ' + d.date + ' · ' + pl(d.hands, 'hand'), pad, 230);
+    if (d.over) {
+      g.font = '700 28px ' + FONT; var tag = d.riichi ? 'FINAL' : 'MATCH COMPLETE', tw = g.measureText(tag).width + 36;
+      g.fillStyle = T.accent; rr(W - pad - tw, 128, tw, 52, 26); g.fill();
+      g.fillStyle = '#fff'; g.fillText(tag, W - pad - tw + 18, 164);
+    }
+    var y0 = top;
+    d.rows.forEach(function (r, i) {
+      var y = y0 + i * rowH;
+      g.fillStyle = T.card; rr(pad, y, W - pad * 2, rowH - 18, 24); g.fill();
+      g.strokeStyle = i === 0 ? T.accent : T.line; g.lineWidth = i === 0 ? 4 : 2; rr(pad, y, W - pad * 2, rowH - 18, 24); g.stroke();
+      g.fillStyle = i === 0 ? T.accent : T.line; g.beginPath(); g.arc(pad + 54, y + (rowH - 18) / 2, 32, 0, Math.PI * 2); g.fill();
+      g.fillStyle = i === 0 ? '#fff' : T.ink; g.font = '800 34px ' + FONT; g.textAlign = 'center'; g.fillText(String(r.rank), pad + 54, y + (rowH - 18) / 2 + 12);
+      g.textAlign = 'left';
+      var colour = r.val > 0.004 ? '#1f9d3f' : r.val < -0.004 ? '#d6403a' : T.ink;
+      g.font = '800 42px ' + FONT; g.textAlign = 'right'; g.fillStyle = colour;
+      var mainW = g.measureText(r.main).width;
+      g.fillText(r.main, W - pad - 32, y + (r.sub ? 52 : 66));
+      if (r.sub) { g.font = '600 28px ' + FONT; g.fillStyle = T.mute; g.fillText(r.sub, W - pad - 32, y + 86); mainW = Math.max(mainW, g.measureText(r.sub).width); }
+      g.textAlign = 'left'; g.fillStyle = T.ink;
+      var nameMax = W - pad * 2 - 120 - mainW - 64;
+      g.fillText(fit(r.name, nameMax, '700 42px ' + FONT), pad + 110, y + 66);
+    });
+    var yy = y0 + d.rows.length * rowH + 16;
+    if (d.settle.length) {
+      g.fillStyle = T.mute; g.font = '700 28px ' + FONT; g.fillText('SETTLE UP', pad, yy + 30);
+      g.fillStyle = T.ink; g.font = '600 36px ' + FONT;
+      d.settle.forEach(function (l, i) { g.fillText(fit(l, W - pad * 2, '600 36px ' + FONT), pad, yy + 84 + i * 54); });
+      yy += settleH;
+    }
+    g.fillStyle = T.mute; g.font = '600 26px ' + FONT; g.textAlign = 'center'; g.fillText('Scored with Tile Tally', W / 2, H - 52);
+    return c;
+  }
+  function downloadBlob(blob, fname) {
+    try {
+      var a = document.createElement('a');
+      a.href = URL.createObjectURL(blob); a.download = fname; document.body.append(a); a.click(); a.remove();
+      toast('Image download started. If nothing happens, press and hold the picture to save it.');
+    } catch (e) { toast('Press and hold the picture to save it.'); }
+  }
+  function shareResultsImage(d, text) {
+    var c; try { c = drawResults(d); } catch (e) { toast('Couldn’t make the image on this device.'); return; }
+    c.toBlob(function (blob) {
+      if (!blob) { toast('Couldn’t make the image on this device.'); return; }
+      var fname = 'tile-tally-result-' + isoLocal(Date.now())[0] + '.png';
+      try {
+        var f = new File([blob], fname, { type: 'image/png' });
+        if (navigator.canShare && navigator.canShare({ files: [f] })) {
+          navigator.share({ files: [f], title: 'Tile Tally result', text: text }).catch(function (e) { if (!e || e.name !== 'AbortError') downloadBlob(blob, fname); });
+          return;
+        }
+      } catch (e) { /* fall back to a download */ }
+      downloadBlob(blob, fname);
+    }, 'image/png');
+  }
+  function copyText(text, done) {
+    function fallback() {
+      try { var ta = document.createElement('textarea'); ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0'; document.body.append(ta); ta.select(); document.execCommand('copy'); ta.remove(); toast(done || 'Copied.'); }
+      catch (e) { toast('Couldn’t copy on this device.'); }
+    }
+    try { navigator.clipboard.writeText(text).then(function () { toast(done || 'Copied.'); }, fallback); } catch (e) { fallback(); }
+  }
+  function shareResultsText(text) {
+    try { if (navigator.share) { navigator.share({ text: text }).catch(function (e) { if (!e || e.name !== 'AbortError') copyText(text, 'Copied. Paste it into a message.'); }); return; } } catch (e) { /* copy instead */ }
+    copyText(text, 'Copied. Paste it into a message.');
+  }
+  function resultsCard(sess, R) {
+    var d = resultsData(sess, R), key = JSON.stringify(d), text = resultsText(d);
+    if (!ui.resCache || ui.resCache.key !== key) {
+      var url = null; try { url = drawResults(d).toDataURL('image/png'); } catch (e) { /* no canvas: text only */ }
+      ui.resCache = { key: key, url: url };
+    }
+    return h('div', { class: 'card stack' },
+      h('strong', null, d.over ? 'Share the final result' : 'Share the standings'),
+      ui.resCache.url ? h('img', { class: 'rescard', src: ui.resCache.url, alt: 'Results card. ' + text.replace(/\n+/g, '. '), style: 'width:100%;height:auto;border-radius:12px;border:1.5px solid var(--line)' }) : null,
+      h('div', { class: 'row wrap' },
+        h('button', { class: 'btn small primary', onclick: function () { shareResultsImage(d, text); } }, 'Share image'),
+        h('button', { class: 'btn small', onclick: function () { shareResultsText(text); } }, 'Share text'),
+        h('button', { class: 'btn small', onclick: function () { copyText(text); } }, 'Copy text')));
+  }
+  function resToggleBtn() {
+    return h('button', { class: 'btn small' + (ui.resOpen ? ' on' : ''), 'aria-expanded': ui.resOpen ? 'true' : 'false', onclick: function () { ui.resOpen = !ui.resOpen; render(); } }, ui.resOpen ? 'Hide results card' : 'Results card');
+  }
+
+  /* ---------- quick-entry hands ---------- */
+  var QUICK_HK = [
+    { id: 'chowSD', label: 'Self-drawn all chow', set: function (x) { x.winType = 'selfDraw'; x.discarder = null; x.input.sets = 'chow'; } },
+    { id: 'pung', label: 'All pung', set: function (x) { x.input.sets = 'pung'; } },
+    { id: 'mixed1', label: 'Mixed one suit', set: function (x) { x.input.suit = 'mixedOne'; } },
+    { id: 'pure1', label: 'Pure one suit', set: function (x) { x.input.suit = 'pureOne'; } },
+    { id: 'pairs7', label: 'Seven pairs', set: function (x) { x.input.specials = ['sevenPairs']; } },
+    { id: 'orph', label: 'Thirteen orphans', set: function (x) { x.input.specials = ['thirteenOrphans']; } }
+  ];
+  var QUICK_R = [
+    { id: 'riichi', label: 'Riichi', needWinner: true, set: function (x) { x.riichiBy[x.winner] = true; x.input.fu = 30; } },
+    { id: 'riichiTsumo', label: 'Riichi tsumo', needWinner: true, set: function (x) { x.winType = 'selfDraw'; x.discarder = null; x.riichiBy[x.winner] = true; x.input.fu = 30; } },
+    { id: 'tanyao', label: 'Tanyao', set: function (x) { x.input.yaku = ['tanyao']; x.input.fu = 30; } },
+    { id: 'pinfuTsumo', label: 'Pinfu tsumo', set: function (x) { x.winType = 'selfDraw'; x.discarder = null; x.input.yaku = ['pinfu']; x.input.fu = 20; } },
+    { id: 'chiitoi', label: 'Chiitoitsu', set: function (x) { x.input.yaku = ['chiitoitsu']; x.input.fu = 25; } }
+  ];
+  function quickBlank(rii) { return rii ? RI.blankInput() : E.blankInput(); }
+  function quickApply(x, p, rii) { x.input = quickBlank(rii); p.set(x); }
+  function quickPreview(p, rii) {
+    var s = ui.sheet;
+    try {
+      var t = E.clone(s.draft); quickApply(t, p, rii);
+      if (rii) { var sc = RI.scoreHand(t, s.ctx, RI.mergeSettings(t.settings)); return sc.han ? handName(sc) : ''; }
+      return E.scoreHand(t, s.ctx, t.settings).total + ' pts';
+    } catch (e) { return ''; }
+  }
+  function lastWinEntry() {
+    var R = replayAny();
+    for (var i = R.entries.length - 1; i >= 0; i--) { var en = R.entries[i]; if (en.kind === 'win' && en.valid && en.rec.input) return en; }
+    return null;
+  }
+  function quickSection(section) {
+    var s = ui.sheet, d = s.draft, rii = S.rules === 'riichi', list = rii ? QUICK_R : QUICK_HK, chips = [];
+    list.forEach(function (p) {
+      var sub = p.needWinner && d.winner == null ? '' : quickPreview(p, rii);
+      chips.push(h('button', { class: 'chip', onclick: function () {
+        if (p.needWinner && d.winner == null) { toast('Pick the winner first.'); return; }
+        upd(function (x) { quickApply(x, p, rii); });
+      } }, p.label, sub ? h('span', { class: 'sub' }, sub) : null));
+    });
+    var lw = lastWinEntry();
+    if (lw) {
+      var lsub = rii ? handName(lw.sc) : lw.sc.total + ' pts';
+      chips.push(h('button', { class: 'chip', onclick: function () {
+        upd(function (x) {
+          x.input = Object.assign(quickBlank(rii), E.clone(lw.rec.input));
+          if (lw.rec.winType && lw.rec.winType !== x.winType) { x.winType = lw.rec.winType; if (x.winType === 'selfDraw') x.discarder = null; }
+        });
+      } }, 'Same as last win', h('span', { class: 'sub' }, lsub)));
+    }
+    return section('Quick hands', 'fills the details, then adjust', h('div', { class: 'seg' }, chips));
   }
 
   /* ---------- PWA bits ---------- */
