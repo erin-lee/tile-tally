@@ -296,3 +296,5 @@ textarea.exp{width:100%;font:12px/1.35 ui-monospace,SFMono-Regular,Menlo,Consola
 .cstick svg{width:76px;height:auto}
 .cheatsec .cpts.scaled{background:color-mix(in srgb,var(--on) calc(var(--a)*100%),transparent)}
 .cheatsec .cpts.hot{background:#e0a100}
+.cheatsec .stickgroup+.stickgroup{margin-top:12px}
+.cheatsec .stickhead{font-weight:700;margin:2px 0 6px}

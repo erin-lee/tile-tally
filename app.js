@@ -148,20 +148,35 @@
   }
   function cheatSticks(G) {
     var f = function (n) { return Number(n).toLocaleString('en-US'); };
-    var rows = [
+    var bet = 'A riichi bet is one ' + f(G.riichiStick || 1000) + ' stick.', honba = 'Each honba counter adds ' + f(G.honbaValue || 300) + ' to the winner.';
+    var colored = [
+      [10000, 'Red, nine dots with a big one at each end.'],
+      [5000, 'Yellow, five dots like a die.'],
+      [1000, 'Blue, one dot. ' + bet],
+      [500, 'Green, five dots in a row.'],
+      [100, 'White, eight dots. ' + honba]
+    ], classic = [
       [10000, 'Big red dot.'],
       [5000, 'Five red dots.'],
-      [1000, 'One black dot. A riichi bet is one ' + f(G.riichiStick || 1000) + ' stick.'],
-      [100, 'Eight small dots. Each honba counter adds ' + f(G.honbaValue || 300) + ' to the winner.']
+      [1000, 'One black dot. ' + bet],
+      [100, 'Eight small dots. ' + honba]
     ];
+    function group(title, rows, draw, active) {
+      return h('div', { class: 'stickgroup' },
+        h('div', { class: 'small cnote stickhead' }, title + (active ? ' · showing on the table' : '')),
+        h('div', { class: 'cheatrows' }, rows.map(function (r) {
+          var pic = h('div', { class: 'cstick', 'aria-hidden': 'true' }); pic.innerHTML = draw(r[0]);
+          return h('div', { class: 'crow stickrow' }, pic,
+            h('div', null, h('div', { class: 'ctop' }, h('span', { class: 'cname' }, f(r[0]) + ' points')), h('div', { class: 'cdesc' }, r[1])));
+        })));
+    }
+    var isCol = stickStyle === 'colored';
+    var groups = [group('Classic sticks', classic, classicStickSvg, !isCol), group('Colored set', colored, coloredStickSvg, isCol)];
+    if (isCol) groups.reverse();
     return h('div', { class: 'sec cheatsec' },
       h('h3', null, 'Point sticks'),
-      h('div', { class: 'small cnote' }, 'Everyone starts with ' + f(G.startPoints || 25000) + ' points. Sticks are marked by their dots.'),
-      h('div', { class: 'cheatrows' }, rows.map(function (r) {
-        var pic = h('div', { class: 'cstick', 'aria-hidden': 'true' }); pic.innerHTML = stickSvg(r[0]);
-        return h('div', { class: 'crow stickrow' }, pic,
-          h('div', null, h('div', { class: 'ctop' }, h('span', { class: 'cname' }, f(r[0]) + ' points')), h('div', { class: 'cdesc' }, r[1])));
-      })));
+      h('div', { class: 'small cnote' }, 'Everyone starts with ' + f(G.startPoints || 25000) + ' points. Sticks are marked by their dots. Your set may be either style.'),
+      groups);
   }
   function cheatRii(G) {
     var R = E.riichi, f = function (n) { return Number(n).toLocaleString('en-US'); };
@@ -1027,7 +1042,31 @@
 
   /* ----- point sticks ----- */
   var STICK_DEFS = [[10000, 'r1'], [5000, 'r5'], [1000, 'k1'], [100, 'k8']];
-  function stickSvg(v) {
+  var STICK_DEFS_COLORED = [[10000], [5000], [1000], [500], [100]];
+  var STICK_STYLE_KEY = 'faantally.stickstyle.v1';
+  var stickStyle = (function () { try { return localStorage.getItem(STICK_STYLE_KEY) === 'colored' ? 'colored' : 'classic'; } catch (e) { return 'classic'; } })();
+  function setStickStyle(v) { stickStyle = v; try { localStorage.setItem(STICK_STYLE_KEY, v); } catch (e) { /* ignore */ } render(); }
+  function stickValues() { return stickStyle === 'colored' ? [10000, 5000, 1000, 500, 100] : [10000, 5000, 1000, 100]; }
+  function stickSvg(v) { return stickStyle === 'colored' ? coloredStickSvg(v) : classicStickSvg(v); }
+  /* Colored set: red 10,000 (nine dots), yellow 5,000 (five like a die), blue 1,000 (one dot), green 500 (five in a row), white 100 (eight dots) */
+  var STICK_COLORS = { 10000: ['#d6232b', '#9f151b'], 5000: ['#f2c317', '#b98f06'], 1000: ['#1f55d0', '#143a94'], 500: ['#35b36b', '#22804a'], 100: ['#f7f7f4', '#a9a9a0'] };
+  function coloredStickSvg(v) {
+    var c = STICK_COLORS[v] || STICK_COLORS[100], white = v === 100, dot = white ? '#222' : '#fff', d = '', i;
+    function dt(x, y, r) { d += '<circle cx="' + x + '" cy="' + y + '" r="' + r + '" fill="' + dot + '"/>'; }
+    if (v === 10000) {
+      dt(20, 5.5, 1.9); dt(24.6, 5.5, 1.2); dt(27.6, 3.8, 1.2); dt(28.3, 7.2, 1.2); dt(32.1, 5.5, 1.5);
+      dt(35.7, 3.8, 1.2); dt(36.6, 7.2, 1.2); dt(39.6, 5.5, 1.2); dt(44, 5.5, 1.9);
+    } else if (v === 5000) {
+      dt(28.6, 3.3, 1.15); dt(35.4, 3.3, 1.15); dt(32, 5.5, 1.3); dt(28.6, 7.7, 1.15); dt(35.4, 7.7, 1.15);
+    } else if (v === 1000) dt(32, 5.5, 1.8);
+    else if (v === 500) for (i = 0; i < 5; i++) dt(32 + (i - 2) * 4.4, 5.5, 1.25);
+    else for (i = 0; i < 4; i++) { dt(32 + (i - 1.5) * 3.8, 3.7, 1.15); dt(32 + (i - 1.5) * 3.8, 7.3, 1.15); }
+    var ink = white ? '#555' : '#fff';
+    return '<svg viewBox="0 0 64 11" width="60" height="10.3" aria-hidden="true"><rect x=".5" y=".5" width="63" height="10" rx="2.6" fill="' + c[0] + '" stroke="' + c[1] + '" stroke-width=".8"/>'
+      + (white ? '' : '<rect x="1.6" y="1.2" width="60.8" height="2.4" rx="1.2" fill="#fff" opacity=".2"/>')
+      + '<path d="M8.6 3.7 6.3 5.5 8.6 7.3M55.4 3.7 57.7 5.5 55.4 7.3" fill="none" stroke="' + ink + '" stroke-width=".9" stroke-linecap="round" stroke-linejoin="round"/>' + d + '</svg>';
+  }
+  function classicStickSvg(v) {
     var dots = '', i;
     if (v === 100) for (i = 0; i < 8; i++) dots += '<circle cx="' + (5 + i * 4.3) + '" cy="5" r="1" fill="#555"/>';
     else if (v === 1000) dots = '<circle cx="19" cy="5" r="2.3" fill="#1d1d1d"/>';
@@ -1037,7 +1076,7 @@
   }
   function sticksFor(points) {
     var left = Math.max(0, Math.floor(points / 100) * 100), out = [];
-    STICK_DEFS.forEach(function (d) { var n = Math.floor(left / d[0]); left -= n * d[0]; for (var i = 0; i < n; i++) out.push(d[0]); });
+    (stickStyle === 'colored' ? STICK_DEFS_COLORED : STICK_DEFS).forEach(function (d) { var n = Math.floor(left / d[0]); left -= n * d[0]; for (var i = 0; i < n; i++) out.push(d[0]); });
     return out;
   }
   function sticksEl(points, label) {
@@ -1045,9 +1084,16 @@
     el.innerHTML = list.map(function (v) { return '<span class="stick">' + stickSvg(v) + '</span>'; }).join('');
     return el;
   }
+  function stickStyleControl() {
+    function b(val, label) { return h('button', { class: stickStyle === val ? 'on' : '', 'aria-pressed': stickStyle === val ? 'true' : 'false', onclick: function () { setStickStyle(val); } }, label); }
+    return h('div', { class: 'stack' },
+      h('div', { class: 'small mute' }, 'Stick style'),
+      h('div', { class: 'seg two', role: 'group', 'aria-label': 'Stick style' }, b('classic', 'Classic'), b('colored', 'Colored set')),
+      stickLegend());
+  }
   function stickLegend() {
     var el = h('div', { class: 'legend small mute' });
-    el.innerHTML = [10000, 5000, 1000, 100].map(function (v) { return '<span class="lg">' + stickSvg(v) + ' ' + v.toLocaleString('en-US') + '</span>'; }).join('');
+    el.innerHTML = stickValues().map(function (v) { return '<span class="lg">' + stickSvg(v) + ' ' + v.toLocaleString('en-US') + '</span>'; }).join('');
     return el;
   }
   function centerSticks(st) {
@@ -1191,7 +1237,8 @@
         numField('Starting points', G.startPoints, 1000, 100000, 1000, function (v) { G.startPoints = v; }),
         numField('Return points (oka target)', G.returnPoints, 0, 100000, 1000, function (v) { G.returnPoints = v; }, 'First place gets the difference to the starting points as oka.')),
       h('h2', null, 'Display'),
-      h('div', { class: 'card stack' }, switchRow('stx', 'Show point sticks on the table', S.sticks !== false, function (v) { S.sticks = v; })),
+      h('div', { class: 'card stack' }, switchRow('stx', 'Show point sticks on the table', S.sticks !== false, function (v) { S.sticks = v; }),
+        S.sticks === false ? null : stickStyleControl()),
       h('h2', null, 'Scoring'),
       h('div', { class: 'card stack' },
         numField('Honba value', G.honbaValue, 0, 3000, 100, function (v) { G.honbaValue = v; }, 'Added per honba: paid by the discarder on ron, split three ways on tsumo.'),
