@@ -713,11 +713,11 @@
         title = nm(en.rec.winner) + ' won ' + en.sc.total + ' pts' + (en.sc.capped ? ' (capped)' : '');
         sub = (en.rec.winType === 'selfDraw' ? 'Self-draw' : 'Off ' + nm(en.rec.discarder)) + ' · ' + en.sc.items.slice(0, 3).map(function (i) { return i.label; }).join(', ') + (en.sc.items.length > 3 ? ' +' + (en.sc.items.length - 3) : '');
       }
-      return h('button', { class: 'hrow' + (en.valid ? '' : ' bad'), onclick: function () { openSheet(x.idx); } },
+      return handDel(x.idx, h('button', { class: 'hrow' + (en.valid ? '' : ' bad'), onclick: function () { openSheet(x.idx); } },
         h('div', { class: 't' }, title),
         h('div', { class: 'small mute' }, wind + whenSuffix(en.rec)),
         sub ? h('div', { class: 'small' }, sub) : null,
-        en.kind === 'win' && en.valid ? h('div', { class: 'deltas' }, en.deltas.map(function (d, i) { return d ? h('span', { class: cls(d) }, nm(i) + ' ' + hkAmt(d, true)) : null; })) : null);
+        en.kind === 'win' && en.valid ? h('div', { class: 'deltas' }, en.deltas.map(function (d, i) { return d ? h('span', { class: cls(d) }, nm(i) + ' ' + hkAmt(d, true)) : null; })) : null));
     });
     return h('div', null,
       h('h2', null, 'Settle up'),
@@ -879,7 +879,6 @@
     if (d.type === 'draw') {
       kids.push(h('div', { class: 'card sec' }, 'Drawn hands pay nothing and the dealer stays.'));
     } else {
-      kids.push(quickSection(section));
       kids.push(section('Winner', null, h('div', { class: 'seg' }, [0, 1, 2, 3].map(function (i) {
         var seat = (i - ctx.dealer + 4) % 4;
         return h('button', { class: d.winner === i ? 'on' : '', onclick: function () { upd(function (x) { x.winner = i; if (x.discarder === i) x.discarder = null; }); } },
@@ -1185,11 +1184,11 @@
         title = nm(en.rec.winner) + ' won · ' + handName(en.sc);
         sub = (en.rec.winType === 'selfDraw' ? 'Tsumo' : 'Ron off ' + nm(en.rec.discarder)) + ' · ' + en.sc.yaku.slice(0, 3).map(function (y) { return y.label; }).join(', ') + (en.sc.yaku.length > 3 ? ' +' + (en.sc.yaku.length - 3) : '') + (en.sc.dora ? ' · dora ' + en.sc.dora : '');
       }
-      return h('button', { class: 'hrow' + (en.valid ? '' : ' bad'), onclick: function () { openSheet(x.idx); } },
+      return handDel(x.idx, h('button', { class: 'hrow' + (en.valid ? '' : ' bad'), onclick: function () { openSheet(x.idx); } },
         h('div', { class: 't' }, title),
         h('div', { class: 'small mute' }, roundLabel(en.ctx) + (en.ctx.honba ? ' · ' + en.ctx.honba + ' honba' : '') + ' · dealer ' + nm(en.ctx.dealer) + whenSuffix(en.rec)),
         sub ? h('div', { class: 'small' }, sub) : null,
-        en.valid ? h('div', { class: 'deltas' }, en.deltas.map(function (d, i) { return d ? h('span', { class: cls(d) }, nm(i) + ' ' + pf(d, true)) : null; })) : null);
+        en.valid ? h('div', { class: 'deltas' }, en.deltas.map(function (d, i) { return d ? h('span', { class: cls(d) }, nm(i) + ' ' + pf(d, true)) : null; })) : null));
     });
     return h('div', null,
       h('h2', null, R.state.matchOver ? 'Final standings' : 'Standings'),
@@ -1331,7 +1330,6 @@
       }
       kids.push(h('div', { class: 'card sec small mute' }, d.drawType === 'abortive' ? 'The dealer stays and the honba count goes up. Riichi sticks stay on the table.' : 'Noten players pay tenpai players. The dealer stays only if they were tenpai. Honba goes up either way.'));
     } else {
-      kids.push(quickSection(section));
       kids.push(section('Winner', null, h('div', { class: 'seg' }, [0, 1, 2, 3].map(function (i) {
         var seat = (i - ctx.dealer + 4) % 4;
         return h('button', { class: d.winner === i ? 'on' : '', onclick: function () { upd(function (x) { x.winner = i; if (x.discarder === i) x.discarder = null; if (!x.riichiBy[i]) { x.input.doubleRiichi = false; x.input.ippatsu = false; } }); } },
@@ -1511,10 +1509,10 @@
     return h('div', { class: 'stack' }, h('h2', null, view === 'stats' ? 'Player stats' : 'Past games'),
       h('div', { class: 'seg two', role: 'group', 'aria-label': 'Past games view' }, tab('games', 'Games'), tab('stats', 'Player stats')),
       view === 'stats' ? statsView(list) : h('div', null, list.map(function (g) {
-      return h('button', { class: 'gcard', onclick: function () { ui.arch = g.id; ui.exp = null; render(); window.scrollTo(0, 0); } },
+      return gameDel(g, h('button', { class: 'gcard', onclick: function () { ui.arch = g.id; ui.exp = null; render(); window.scrollTo(0, 0); } },
         h('div', { class: 'row between' }, h('strong', null, fmtWhen(g.startedAt, true)), h('span', { class: 'pill' }, g.rules === 'riichi' ? 'Riichi' : 'Hong Kong')),
         h('div', { class: 'small mute' }, g.players.map(pe).join(' · ') + ' · ' + pl(g.hands, 'hand') + (g.over ? ' · finished' : '')),
-        h('div', { class: 'gst' }, g.standings.map(function (x, i) { return h('span', null, (i + 1) + '. ' + pe(x.name) + ' ', h('b', null, x.a), x.b ? ' ' + x.b : ''); })));
+        h('div', { class: 'gst' }, g.standings.map(function (x, i) { return h('span', null, (i + 1) + '. ' + pe(x.name) + ' ', h('b', null, x.a), x.b ? ' ' + x.b : ''); }))));
     })));
   }
   function archRow(en, sess) {
@@ -1583,6 +1581,28 @@
     return !rii && en.ctx.matchNo > 1 ? 'Match ' + en.ctx.matchNo + ' · ' + w : w;
   }
   function pl(n, w) { return n + ' ' + w + (n === 1 ? '' : 's'); }
+  /* ---------- delete from history lists ---------- */
+  function confirmBar(msg, onCancel, onDelete) {
+    return h('div', { class: 'hconfirm', role: 'alert' }, h('div', { class: 'err' }, msg),
+      h('div', { class: 'row', style: 'gap:8px;margin-top:6px' },
+        h('button', { class: 'btn small', onclick: onCancel }, 'Cancel'),
+        h('button', { class: 'btn small danger', onclick: onDelete }, 'Delete')));
+  }
+  function handDel(idx, row) {
+    var asking = ui.delHand && ui.delHand.idx === idx && ui.delHand.n === S.hands.length;
+    return h('div', { class: 'hwrap' }, row,
+      h('button', { class: 'hdel', 'aria-label': 'Delete this hand', onclick: function () { ui.delHand = { idx: idx, n: S.hands.length }; render(); } }, '×'),
+      asking ? confirmBar('Delete this hand? This can’t be undone.',
+        function () { ui.delHand = null; render(); },
+        function () { S.hands.splice(idx, 1); ui.delHand = null; ui.resCache = null; save(); render(); toast('Hand deleted.'); }) : null);
+  }
+  function gameDel(g, card) {
+    return h('div', { class: 'hwrap' }, card,
+      h('button', { class: 'hdel', 'aria-label': 'Delete this saved game', onclick: function () { ui.delGameId = g.id; render(); } }, '×'),
+      ui.delGameId === g.id ? confirmBar('Delete this saved game? This can’t be undone.',
+        function () { ui.delGameId = null; render(); },
+        function () { saveArchive(loadArchive().filter(function (x) { return x.id !== g.id; })); ui.delGameId = null; render(); toast('Game deleted.'); }) : null);
+  }
   function groupHistory(R, els, rii) {
     var ents = R.entries.slice().reverse(), groups = [], g = null, r = null;
     ents.forEach(function (en, i) {
@@ -2030,59 +2050,6 @@
   }
   function resToggleBtn() {
     return h('button', { class: 'btn small' + (ui.resOpen ? ' on' : ''), 'aria-expanded': ui.resOpen ? 'true' : 'false', onclick: function () { ui.resOpen = !ui.resOpen; render(); } }, ui.resOpen ? 'Hide results card' : 'Results card');
-  }
-
-  /* ---------- quick-entry hands ---------- */
-  var QUICK_HK = [
-    { id: 'chowSD', label: 'Self-drawn all chow', set: function (x) { x.winType = 'selfDraw'; x.discarder = null; x.input.sets = 'chow'; } },
-    { id: 'pung', label: 'All pung', set: function (x) { x.input.sets = 'pung'; } },
-    { id: 'mixed1', label: 'Mixed one suit', set: function (x) { x.input.suit = 'mixedOne'; } },
-    { id: 'pure1', label: 'Pure one suit', set: function (x) { x.input.suit = 'pureOne'; } },
-    { id: 'pairs7', label: 'Seven pairs', set: function (x) { x.input.specials = ['sevenPairs']; } },
-    { id: 'orph', label: 'Thirteen orphans', set: function (x) { x.input.specials = ['thirteenOrphans']; } }
-  ];
-  var QUICK_R = [
-    { id: 'riichi', label: 'Riichi', needWinner: true, set: function (x) { x.riichiBy[x.winner] = true; x.input.fu = 30; } },
-    { id: 'riichiTsumo', label: 'Riichi tsumo', needWinner: true, set: function (x) { x.winType = 'selfDraw'; x.discarder = null; x.riichiBy[x.winner] = true; x.input.fu = 30; } },
-    { id: 'tanyao', label: 'Tanyao', set: function (x) { x.input.yaku = ['tanyao']; x.input.fu = 30; } },
-    { id: 'pinfuTsumo', label: 'Pinfu tsumo', set: function (x) { x.winType = 'selfDraw'; x.discarder = null; x.input.yaku = ['pinfu']; x.input.fu = 20; } },
-    { id: 'chiitoi', label: 'Chiitoitsu', set: function (x) { x.input.yaku = ['chiitoitsu']; x.input.fu = 25; } }
-  ];
-  function quickBlank(rii) { return rii ? RI.blankInput() : E.blankInput(); }
-  function quickApply(x, p, rii) { x.input = quickBlank(rii); p.set(x); }
-  function quickPreview(p, rii) {
-    var s = ui.sheet;
-    try {
-      var t = E.clone(s.draft); quickApply(t, p, rii);
-      if (rii) { var sc = RI.scoreHand(t, s.ctx, RI.mergeSettings(t.settings)); return sc.han ? handName(sc) : ''; }
-      return E.scoreHand(t, s.ctx, t.settings).total + ' pts';
-    } catch (e) { return ''; }
-  }
-  function lastWinEntry() {
-    var R = replayAny();
-    for (var i = R.entries.length - 1; i >= 0; i--) { var en = R.entries[i]; if (en.kind === 'win' && en.valid && en.rec.input) return en; }
-    return null;
-  }
-  function quickSection(section) {
-    var s = ui.sheet, d = s.draft, rii = S.rules === 'riichi', list = rii ? QUICK_R : QUICK_HK, chips = [];
-    list.forEach(function (p) {
-      var sub = p.needWinner && d.winner == null ? '' : quickPreview(p, rii);
-      chips.push(h('button', { class: 'chip', onclick: function () {
-        if (p.needWinner && d.winner == null) { toast('Pick the winner first.'); return; }
-        upd(function (x) { quickApply(x, p, rii); });
-      } }, p.label, sub ? h('span', { class: 'sub' }, sub) : null));
-    });
-    var lw = lastWinEntry();
-    if (lw) {
-      var lsub = rii ? handName(lw.sc) : lw.sc.total + ' pts';
-      chips.push(h('button', { class: 'chip', onclick: function () {
-        upd(function (x) {
-          x.input = Object.assign(quickBlank(rii), E.clone(lw.rec.input));
-          if (lw.rec.winType && lw.rec.winType !== x.winType) { x.winType = lw.rec.winType; if (x.winType === 'selfDraw') x.discarder = null; }
-        });
-      } }, 'Same as last win', h('span', { class: 'sub' }, lsub)));
-    }
-    return section('Quick hands', 'fills the details, then adjust', h('div', { class: 'seg' }, chips));
   }
 
   /* ---------- PWA bits ---------- */
