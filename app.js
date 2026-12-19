@@ -713,11 +713,11 @@
         title = nm(en.rec.winner) + ' won ' + en.sc.total + ' pts' + (en.sc.capped ? ' (capped)' : '');
         sub = (en.rec.winType === 'selfDraw' ? 'Self-draw' : 'Off ' + nm(en.rec.discarder)) + ' · ' + en.sc.items.slice(0, 3).map(function (i) { return i.label; }).join(', ') + (en.sc.items.length > 3 ? ' +' + (en.sc.items.length - 3) : '');
       }
-      return handDel(x.idx, h('button', { class: 'hrow' + (en.valid ? '' : ' bad'), onclick: function () { openSheet(x.idx); } },
+      return h('button', { class: 'hrow' + (en.valid ? '' : ' bad'), onclick: function () { openSheet(x.idx); } },
         h('div', { class: 't' }, title),
         h('div', { class: 'small mute' }, wind + whenSuffix(en.rec)),
         sub ? h('div', { class: 'small' }, sub) : null,
-        en.kind === 'win' && en.valid ? h('div', { class: 'deltas' }, en.deltas.map(function (d, i) { return d ? h('span', { class: cls(d) }, nm(i) + ' ' + hkAmt(d, true)) : null; })) : null));
+        en.kind === 'win' && en.valid ? h('div', { class: 'deltas' }, en.deltas.map(function (d, i) { return d ? h('span', { class: cls(d) }, nm(i) + ' ' + hkAmt(d, true)) : null; })) : null);
     });
     return h('div', null,
       h('h2', null, 'Settle up'),
@@ -1184,11 +1184,11 @@
         title = nm(en.rec.winner) + ' won · ' + handName(en.sc);
         sub = (en.rec.winType === 'selfDraw' ? 'Tsumo' : 'Ron off ' + nm(en.rec.discarder)) + ' · ' + en.sc.yaku.slice(0, 3).map(function (y) { return y.label; }).join(', ') + (en.sc.yaku.length > 3 ? ' +' + (en.sc.yaku.length - 3) : '') + (en.sc.dora ? ' · dora ' + en.sc.dora : '');
       }
-      return handDel(x.idx, h('button', { class: 'hrow' + (en.valid ? '' : ' bad'), onclick: function () { openSheet(x.idx); } },
+      return h('button', { class: 'hrow' + (en.valid ? '' : ' bad'), onclick: function () { openSheet(x.idx); } },
         h('div', { class: 't' }, title),
         h('div', { class: 'small mute' }, roundLabel(en.ctx) + (en.ctx.honba ? ' · ' + en.ctx.honba + ' honba' : '') + ' · dealer ' + nm(en.ctx.dealer) + whenSuffix(en.rec)),
         sub ? h('div', { class: 'small' }, sub) : null,
-        en.valid ? h('div', { class: 'deltas' }, en.deltas.map(function (d, i) { return d ? h('span', { class: cls(d) }, nm(i) + ' ' + pf(d, true)) : null; })) : null));
+        en.valid ? h('div', { class: 'deltas' }, en.deltas.map(function (d, i) { return d ? h('span', { class: cls(d) }, nm(i) + ' ' + pf(d, true)) : null; })) : null);
     });
     return h('div', null,
       h('h2', null, R.state.matchOver ? 'Final standings' : 'Standings'),
@@ -1509,10 +1509,10 @@
     return h('div', { class: 'stack' }, h('h2', null, view === 'stats' ? 'Player stats' : 'Past games'),
       h('div', { class: 'seg two', role: 'group', 'aria-label': 'Past games view' }, tab('games', 'Games'), tab('stats', 'Player stats')),
       view === 'stats' ? statsView(list) : h('div', null, list.map(function (g) {
-      return gameDel(g, h('button', { class: 'gcard', onclick: function () { ui.arch = g.id; ui.exp = null; render(); window.scrollTo(0, 0); } },
+      return h('button', { class: 'gcard', onclick: function () { ui.arch = g.id; ui.exp = null; render(); window.scrollTo(0, 0); } },
         h('div', { class: 'row between' }, h('strong', null, fmtWhen(g.startedAt, true)), h('span', { class: 'pill' }, g.rules === 'riichi' ? 'Riichi' : 'Hong Kong')),
         h('div', { class: 'small mute' }, g.players.map(pe).join(' · ') + ' · ' + pl(g.hands, 'hand') + (g.over ? ' · finished' : '')),
-        h('div', { class: 'gst' }, g.standings.map(function (x, i) { return h('span', null, (i + 1) + '. ' + pe(x.name) + ' ', h('b', null, x.a), x.b ? ' ' + x.b : ''); }))));
+        h('div', { class: 'gst' }, g.standings.map(function (x, i) { return h('span', null, (i + 1) + '. ' + pe(x.name) + ' ', h('b', null, x.a), x.b ? ' ' + x.b : ''); })));
     })));
   }
   function archRow(en, sess) {
@@ -1581,28 +1581,6 @@
     return !rii && en.ctx.matchNo > 1 ? 'Match ' + en.ctx.matchNo + ' · ' + w : w;
   }
   function pl(n, w) { return n + ' ' + w + (n === 1 ? '' : 's'); }
-  /* ---------- delete from history lists ---------- */
-  function confirmBar(msg, onCancel, onDelete) {
-    return h('div', { class: 'hconfirm', role: 'alert' }, h('div', { class: 'err' }, msg),
-      h('div', { class: 'row', style: 'gap:8px;margin-top:6px' },
-        h('button', { class: 'btn small', onclick: onCancel }, 'Cancel'),
-        h('button', { class: 'btn small danger', onclick: onDelete }, 'Delete')));
-  }
-  function handDel(idx, row) {
-    var asking = ui.delHand && ui.delHand.idx === idx && ui.delHand.n === S.hands.length;
-    return h('div', { class: 'hwrap' }, row,
-      h('button', { class: 'hdel', 'aria-label': 'Delete this hand', onclick: function () { ui.delHand = { idx: idx, n: S.hands.length }; render(); } }, '×'),
-      asking ? confirmBar('Delete this hand? This can’t be undone.',
-        function () { ui.delHand = null; render(); },
-        function () { S.hands.splice(idx, 1); ui.delHand = null; ui.resCache = null; save(); render(); toast('Hand deleted.'); }) : null);
-  }
-  function gameDel(g, card) {
-    return h('div', { class: 'hwrap' }, card,
-      h('button', { class: 'hdel', 'aria-label': 'Delete this saved game', onclick: function () { ui.delGameId = g.id; render(); } }, '×'),
-      ui.delGameId === g.id ? confirmBar('Delete this saved game? This can’t be undone.',
-        function () { ui.delGameId = null; render(); },
-        function () { saveArchive(loadArchive().filter(function (x) { return x.id !== g.id; })); ui.delGameId = null; render(); toast('Game deleted.'); }) : null);
-  }
   function groupHistory(R, els, rii) {
     var ents = R.entries.slice().reverse(), groups = [], g = null, r = null;
     ents.forEach(function (en, i) {
