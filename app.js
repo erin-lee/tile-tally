@@ -1553,14 +1553,12 @@
       ui.resOpen ? resultsCard(sess, R) : null,
       h('h2', null, 'Hands'),
       R.entries.length ? groupHistory(R, els, rii) : h('div', { class: 'card mute' }, 'No hands in this game.'),
-      exportCard(R, sess),
-      h('h2', null, 'Remove'),
       ui.delArch === id
         ? h('div', { class: 'card stack' }, h('div', { class: 'err' }, 'Delete this saved game? This can’t be undone.'),
-          h('div', { class: 'row' },
-            h('button', { class: 'btn danger', onclick: function () { saveArchive(loadArchive().filter(function (x) { return x.id !== id; })); ui.arch = null; ui.delArch = null; ui.exp = null; render(); window.scrollTo(0, 0); toast('Game deleted.'); } }, 'Yes, delete'),
-            h('button', { class: 'btn', onclick: function () { ui.delArch = null; render(); } }, 'Cancel')))
-        : h('button', { class: 'btn danger', onclick: function () { ui.delArch = id; render(); } }, 'Delete this game'));
+          h('div', { class: 'row', style: 'gap:16px' },
+            h('button', { class: 'txtbtn danger', onclick: function () { saveArchive(loadArchive().filter(function (x) { return x.id !== id; })); ui.arch = null; ui.delArch = null; ui.exp = null; render(); window.scrollTo(0, 0); toast('Game deleted.'); } }, 'Delete'),
+            h('button', { class: 'txtbtn', onclick: function () { ui.delArch = null; render(); } }, 'Cancel')))
+        : h('div', { class: 'txtrow' }, h('button', { class: 'txtbtn danger', onclick: function () { ui.delArch = id; render(); } }, 'Delete this game')));
   }
 
   /* ---------- dates + export ---------- */

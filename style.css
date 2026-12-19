@@ -298,3 +298,6 @@ textarea.exp{width:100%;font:12px/1.35 ui-monospace,SFMono-Regular,Menlo,Consola
 .cheatsec .cpts.hot{background:#e0a100}
 .cheatsec .stickgroup+.stickgroup{margin-top:12px}
 .cheatsec .stickhead{font-weight:700;margin:2px 0 6px}
+.txtrow{text-align:center;margin:18px 0 6px}
+.txtbtn{background:none;border:0;box-shadow:none;padding:8px 6px;font:inherit;font-weight:600;font-size:14px;color:var(--mute);text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+.txtbtn.danger{color:var(--bad)}
