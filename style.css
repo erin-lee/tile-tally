@@ -153,7 +153,8 @@ textarea.exp{width:100%;font:12px/1.35 ui-monospace,SFMono-Regular,Menlo,Consola
 @media (prefers-reduced-motion:reduce){.die.rolling{animation:none}}
 .seg.small button{padding:6px 10px;font-size:13px}
 .wallbox svg .ws{fill:var(--g);opacity:.8;stroke:rgba(0,0,0,.25);stroke-width:.6}
-.wallbox svg .wh{fill:#ffd24d;stroke:#b88600;stroke-width:.8}
+.wallbox svg .wh{fill:#d6f5d3;stroke:#5fbf6a;stroke-width:.9}
+.wallbox svg .wnote{fill:#e11d48;font-weight:700}
 .wallbox svg .wc{stroke:#e11d48;stroke-width:2.4;stroke-linecap:round}
 .wallbox svg .wa{fill:#e11d48}
 .wallbox svg .ws2{fill:#e11d48;font-size:16px}
@@ -301,3 +302,43 @@ textarea.exp{width:100%;font:12px/1.35 ui-monospace,SFMono-Regular,Menlo,Consola
 .txtrow{text-align:center;margin:18px 0 6px}
 .txtbtn{background:none;border:0;box-shadow:none;padding:8px 6px;font:inherit;font-weight:600;font-size:14px;color:var(--mute);text-decoration:underline;text-underline-offset:3px;cursor:pointer}
 .txtbtn.danger{color:var(--bad)}
+.slot{position:relative}
+.shandle{flex:none;width:30px;height:36px;margin:-4px -4px -4px -6px;padding:0;border:0;background:transparent;color:var(--mute);font-size:20px;line-height:1;touch-action:none;cursor:grab;border-radius:8px;user-select:none;-webkit-user-select:none}
+.shandle.ghost{cursor:default;pointer-events:none}
+.shandle:focus-visible{outline:2px solid var(--g);outline-offset:1px}
+.slot.shift{transition:transform .15s ease}
+.slot.dragging{z-index:3;transition:none;box-shadow:0 8px 20px rgba(0,0,0,.22);cursor:grabbing}
+.slot.dragging .shandle{cursor:grabbing}
+.tile .big.dr0{color:#c8102e}
+.tile .big.dr1{color:#1a8a3c}
+.tile.on .big.dr0,.tile.on .big.dr1{background:#fff;border-radius:8px;margin:0 6px}
+@media (prefers-color-scheme:dark){.tile .big.dr0{color:#ff6b7d}.tile .big.dr1{color:#58d68a}.tile.on .big.dr0{color:#c8102e}.tile.on .big.dr1{color:#1a8a3c}}
+/* cheat sheet: purple flower section */
+.cheatsec.purple{background:linear-gradient(135deg,#f6edff 0%,#e8d6fb 45%,#f3e8ff 70%,#d9bff5 100%);border-color:#8e5cc9}
+.cheatsec.purple .crow{border-top-color:rgba(91,45,145,.22)}
+.cheatsec.purple .cdesc,.cheatsec.purple .czh,.cheatsec.purple .cnote{color:#4f2b7d}
+.cheatsec.purple .cpts{background:linear-gradient(135deg,#9b5de5,#6a2fb0)}
+.cheatsec.purple>h3{color:#3d1d68;margin-bottom:4px}
+.cheatsec.purple .cen{color:#3d1d68}
+/* cheat sheet: section titles read as labels, hand names a touch smaller */
+.cheatsec>h3{font-size:13.5px;font-weight:800;text-transform:uppercase;letter-spacing:.7px;color:var(--good);margin:2px 0 4px}
+.cheatsec .cname{font-size:15px}
+.cheatsec.gold>h3{color:#8a5a00}
+.cheatsec.purple>h3{color:#6a2fb0}
+.cheatsec.gold .cname{color:#2b1d00}
+.cheatsec.purple .cname{color:#2a1245}
+/* rename + player page */
+.rren{border:0;background:transparent;padding:0 4px;font-size:14px;line-height:1;color:var(--mute);min-width:26px;min-height:30px}
+.renamebox{border-color:var(--g)}
+.plink{all:unset;box-sizing:border-box;font-weight:700;cursor:pointer;color:var(--ink);padding:2px 0}
+.plink:focus-visible{outline:2px solid var(--g2);outline-offset:2px;border-radius:6px}
+.pbar{display:flex;height:22px;border-radius:8px;overflow:hidden;border:1px solid var(--line)}
+.pbar span{display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:800;color:#12331c;min-width:18px}
+.fchip{display:inline-flex;align-items:center;justify-content:center;width:30px;height:30px;border-radius:50%;font-weight:800;font-size:14px;border:1.5px solid var(--line);color:var(--ink)}
+.fchip.r1{background:var(--g);border-color:var(--g);color:#06210f}
+.fchip.r2{background:#d8f0dc;border-color:#8fd19e;color:#12331c}
+.fchip.r3{background:#fbe9c2;border-color:#f0c36d;color:#4a3200}
+.fchip.r4{background:#f8d5c8;border-color:#e58a6b;color:#5a1f0a}
+.plog{all:unset;box-sizing:border-box;display:flex;justify-content:space-between;gap:10px;width:100%;padding:9px 2px;border-top:1px solid var(--line);cursor:pointer;color:var(--ink);font-size:14px}
+.plog:first-of-type{border-top:0}
+.plog:focus-visible{outline:2px solid var(--g2);border-radius:6px}

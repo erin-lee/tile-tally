@@ -10,7 +10,7 @@
   var S = load();
   var roster = loadRoster();
   if (!roster.length && S) { roster = S.players.slice(); saveRoster(); }
-  var ui = { tab: 'table', sheet: null, confirm: null, setup: null, installEvt: null, copied: false, bk: null, bkRestore: null, histView: 'games', statsRules: null, resOpen: false, resCache: null };
+  var ui = { player: null, ren: null, tab: 'table', sheet: null, confirm: null, setup: null, installEvt: null, copied: false, bk: null, bkRestore: null, histView: 'games', statsRules: null, resOpen: false, resCache: null };
 
   /* ---------- helpers ---------- */
   function h(tag, props) {
@@ -86,10 +86,11 @@
       ['lastDiscard', 'You won on the very last discard.'],
       ['robbingKong', 'You won on the tile someone else added to an exposed pung to make a kong.'],
       ['kongReplacement', 'You won on the replacement tile drawn after declaring a kong.'] ] },
-    { title: 'Special hands', gold: true, note: 'These score on their own.', rows: [
-      ['sevenFlowers', 'You collect seven flower tiles. Wins at once.'],
-      ['eightFlowers', 'Seven flowers, and the eighth arrives as the replacement tile.', 'Eight flowers'],
+    { title: 'Seven pairs and seven flowers', purple: true, icon: '🌸', note: 'These score on their own.', rows: [
       ['sevenPairs', 'Seven different pairs.'],
+      ['sevenFlowers', 'You collect seven flower tiles. Wins at once.'],
+      ['eightFlowers', 'Seven flowers, and the eighth arrives as the replacement tile.', 'Eight flowers'] ] },
+    { title: 'Special hands', gold: true, note: 'These score on their own.', rows: [
       ['allConcealedPung', 'Four concealed pungs or kongs and a pair.'],
       ['allHonors', 'Only winds and dragons.'],
       ['allOnesNines', 'Only ones and nines of the suits. No honors.'],
@@ -233,8 +234,8 @@
     ];
   }
   function cheatCard(sec) {
-    return h('div', { class: 'sec cheatsec' + (sec.gold ? ' gold' : '') },
-      h('h3', null, (sec.gold ? (sec.icon || '🌟') + ' ' : '') + sec.title + (sec.gold ? ' ✨' : '')),
+    return h('div', { class: 'sec cheatsec' + (sec.gold ? ' gold' : '') + (sec.purple ? ' purple' : '') },
+      h('h3', null, (sec.gold ? (sec.icon || '🌟') + ' ' : sec.purple ? sec.icon + ' ' : '') + sec.title + (sec.gold ? ' ✨' : '')),
       sec.note ? h('div', { class: 'small cnote' }, sec.note) : null,
       h('div', { class: 'cheatrows' }, sec.rows.map(function (r) {
         var name, badge, desc, tag = null, en = null, val = null, hot = false;
@@ -242,7 +243,7 @@
           var it = E.ITEMS[r[0]];
           name = r[2] || it.label; badge = it.pts + (it.pts === 1 ? ' pt' : ' pts'); desc = r[1]; val = it.pts; hot = r[3] === 'hot';
         } else { name = r.n; badge = r.b; desc = r.d; tag = r.t; en = r.en; val = r.v != null ? r.v : null; }
-        var shade = !sec.gold && val != null ? Math.round((0.55 + 0.45 * Math.min(val, sec.cap || 8) / (sec.cap || 8)) * 100) / 100 : null;
+        var shade = !sec.gold && !sec.purple && val != null ? Math.round((0.55 + 0.45 * Math.min(val, sec.cap || 8) / (sec.cap || 8)) * 100) / 100 : null;
         return h('div', { class: 'crow' },
           h('div', { class: 'ctop' },
             h('span', { class: 'cname' }, name),
@@ -357,7 +358,7 @@
       var R = replayAny();
       var rii = S.rules === 'riichi';
       app.append(rii ? headerR(R) : header(R),
-        ui.tab === 'table' ? (rii ? viewTableR(R) : viewTable(R)) : ui.tab === 'history' ? ((ui.arch && viewArchive(ui.arch)) || (rii ? viewHistoryR(R) : viewHistory(R))) : viewSettings(R), nav());
+        ui.tab === 'table' ? (rii ? viewTableR(R) : viewTable(R)) : ui.tab === 'history' ? ((ui.arch && viewArchive(ui.arch)) || (ui.player && viewPlayer(ui.player)) || (rii ? viewHistoryR(R) : viewHistory(R))) : viewSettings(R), nav());
     }
     window.scrollTo(0, y);
     syncWakeLock();
@@ -371,7 +372,7 @@
       dragon('mini', false, function () { openCheat('hk'); }));
   }
   function nav() {
-    function b(id, label) { return h('button', { class: ui.tab === id ? 'on' : '', 'aria-current': ui.tab === id ? 'page' : null, onclick: function () { ui.tab = id; ui.arch = null; render(); window.scrollTo(0, 0); } }, label); }
+    function b(id, label) { return h('button', { class: ui.tab === id ? 'on' : '', 'aria-current': ui.tab === id ? 'page' : null, onclick: function () { ui.tab = id; ui.arch = null; ui.player = null; ui.ren = null; render(); window.scrollTo(0, 0); } }, label); }
     return h('nav', { class: 'nav' }, h('div', null, b('table', S ? 'Table' : 'Setup'), b('history', 'History'), b('settings', 'Settings')));
   }
 
@@ -420,9 +421,11 @@
           return h('span', { class: 'rchip' + (on ? ' on' : '') },
             h('button', { class: 'remoji', title: 'Tap to change emoji', 'aria-label': 'Change emoji for ' + name, onclick: function () { rerollEmoji(name); render(); } }, emojiFor(name)),
             onPick ? h('button', { class: 'rname', 'aria-pressed': on ? 'true' : 'false', onclick: function () { onPick(name); } }, name) : h('span', { class: 'rname' }, name),
+            h('button', { class: 'rren', 'aria-label': 'Rename ' + name, title: 'Rename', onclick: function () { startRename(name); } }, '✎'),
             h('button', { class: 'rdel', 'aria-label': 'Remove ' + name + ' from the list', onclick: function () { remove(name); } }, '×'));
         }))
         : h('div', { class: 'note' }, 'No players yet. Add the people you play with — they’re saved for next time.'),
+      renameBlock(),
       h('div', { class: 'row' }, input, h('button', { class: 'btn', onclick: add }, 'Add')));
   }
 
@@ -528,13 +531,13 @@
       h('button', { class: 'btn small', onclick: function () { tw.open = false; render(); } }, 'Close'));
   }
   function esc(t) { return String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
-  function wallView(st, rii) {
-    var N = rii ? 17 : 18, sum = st.wall.sum, from = 'right';
-    var owner = (st.dealer + sum - 1) % 4, spill = sum > N, c1 = Math.min(sum, N), c2 = sum - N;
+  function wallView(st, rii, preview) {
+    var N = rii ? 17 : 18, sum = preview ? 0 : st.wall.sum, from = 'right';
+    var owner = preview ? -1 : (st.dealer + sum - 1) % 4, spill = sum > N, c1 = Math.min(sum, N), c2 = sum - N;
     var spillSeat = from === 'right' ? (owner + 3) % 4 : (owner + 1) % 4;
-    var marks = {}; marks[owner] = c1; if (spill) marks[spillSeat] = c2;
-    var cutSeat = spill ? spillSeat : owner, cutK = spill ? c2 : c1;
-    var step = 11, w = 9, C = 190, Y0 = 293, tot = N * step - 2, x0 = C - tot / 2, ang = [0, -90, -180, -270], svg = '', i, k;
+    var marks = {}; if (!preview) { marks[owner] = c1; if (spill) marks[spillSeat] = c2; }
+    var cutSeat = preview ? -1 : spill ? spillSeat : owner, cutK = spill ? c2 : c1;
+    var cutNote = null, step = 11, w = 9, C = 190, Y0 = 293, tot = N * step - 2, x0 = C - tot / 2, ang = [0, -90, -180, -270], svg = '', i, k;
     for (i = 0; i < 4; i++) {
       svg += '<g transform="rotate(' + ang[i] + ' ' + C + ' ' + C + ')">';
       for (k = 1; k <= N; k++) {
@@ -547,14 +550,29 @@
         svg += '<polygon class="wa" points="' + (bx + dir * 2) + ',' + (ay - 3) + ' ' + (bx + dir * 14) + ',' + (ay - 3) + ' ' + (bx + dir * 14) + ',' + (ay - 7) + ' ' + (bx + dir * 22) + ',' + ay + ' ' + (bx + dir * 14) + ',' + (ay + 7) + ' ' + (bx + dir * 14) + ',' + (ay + 3) + ' ' + (bx + dir * 2) + ',' + (ay + 3) + '"/>';
         var sx = bx - dir * 13;
         svg += '<text class="ws2" x="' + sx + '" y="' + (ay + 5) + '" text-anchor="middle" transform="rotate(' + (-ang[i]) + ' ' + sx + ' ' + ay + ')">✂</text>';
+        cutNote = { a: ang[i] * Math.PI / 180, x: bx + dir * 8, y: ay };
       }
       svg += '</g>';
     }
+    if (cutNote) {   // upright label beside the arrow, on the table side of the wall
+      var ca = Math.cos(cutNote.a), sa = Math.sin(cutNote.a), dx = cutNote.x - C, dy = cutNote.y - C,
+        px = C + dx * ca - dy * sa, py = C + dx * sa + dy * ca,
+        nx = Math.round(sa), ny = Math.round(-ca);   // inward normal of this wall
+      var anc = nx < 0 ? 'end' : nx > 0 ? 'start' : 'middle', lx = px + nx * 14, l1, l2;
+      if (nx) { l1 = py - 3; l2 = py + 9; } else if (ny < 0) { l1 = py - 27; l2 = py - 15; } else { l1 = py + 21; l2 = py + 33; }
+      svg += '<text class="wnote" x="' + lx + '" y="' + l1 + '" text-anchor="' + anc + '" font-size="10.5">Dealer takes</text>' +
+        '<text class="wnote" x="' + lx + '" y="' + l2 + '" text-anchor="' + anc + '" font-size="10.5">tiles from here</text>';
+    }
     var pos = [[C, C + 158], [C + 158, C + 2], [C, C - 148], [C - 158, C + 2]];
     for (i = 0; i < 4; i++) {
-      var nmv = st.seats[i].length > 9 ? st.seats[i].slice(0, 8) + '…' : st.seats[i], wz = E.WIND_ZH[(i - st.dealer + 4) % 4];
+      var nmv = !st.seats[i] ? 'Seat ' + (i + 1) : st.seats[i].length > 9 ? st.seats[i].slice(0, 8) + '…' : st.seats[i], wz = E.WIND_ZH[(i - st.dealer + 4) % 4];
       svg += '<text class="wt ' + (i === st.dealer ? 'dealer' : '') + '" x="' + pos[i][0] + '" y="' + (pos[i][1] - 2) + '" text-anchor="middle" font-size="18">' + wz + '</text>' +
         '<text class="wn' + (i === owner ? ' owner' : '') + '" x="' + pos[i][0] + '" y="' + (pos[i][1] + 14) + '" text-anchor="middle" font-size="12">' + esc(nmv) + '</text>';
+    }
+    if (preview) {
+      var pel = h('div', { class: 'wallbox', role: 'img', 'aria-label': 'Seating: ' + [0, 1, 2, 3].map(function (q) { return (st.seats[q] ? pe(st.seats[q]) : 'empty') + ' ' + E.WIND_ZH[(q - st.dealer + 4) % 4]; }).join(', ') });
+      pel.innerHTML = '<svg viewBox="0 0 380 380" width="100%" style="max-width:280px;display:block;margin:0 auto" aria-hidden="true">' + svg + '</svg>';
+      return pel;
     }
     svg += '<text class="wsum" x="' + C + '" y="' + (C + 14) + '" text-anchor="middle" font-size="44">' + sum + '</text><text class="wn" x="' + C + '" y="' + (C + 34) + '" text-anchor="middle" font-size="11">stacks</text>';
     var el = h('div', { class: 'stack', style: 'gap:8px' });
@@ -565,6 +583,51 @@
   }
 
   /* ---------- setup ---------- */
+  /* ---------- reorder seats (drag the handle) ---------- */
+  function moveSeat(st, from, to) {
+    if (from === to || from < 0 || to < 0 || from > 3 || to > 3) return false;
+    var idx = [0, 1, 2, 3], old = st.seats.slice(), m = idx.splice(from, 1)[0];
+    idx.splice(to, 0, m);
+    st.seats = idx.map(function (i) { return old[i]; });
+    st.dealer = idx.indexOf(st.dealer);   // the dealer moves with their player
+    st.roll = null; st.wall = null;
+    return true;
+  }
+  function seatKey(e, st, i) {
+    var to = e.key === 'ArrowUp' ? i - 1 : e.key === 'ArrowDown' ? i + 1 : -1;
+    if (to < 0 || to > 3) return;
+    e.preventDefault();
+    if (moveSeat(st, i, to)) { render(); setTimeout(function () { var b = document.querySelector('.slot[data-seat="' + to + '"] .shandle'); if (b) b.focus(); }, 0); }
+  }
+  function seatDrag(e, st, from) {
+    if (e.button > 0) return;
+    e.preventDefault();
+    var handle = e.currentTarget, row = handle.closest('.slot'), rows = Array.prototype.slice.call(row.parentNode.children),
+      pitch = rows.length > 1 ? rows[1].getBoundingClientRect().top - rows[0].getBoundingClientRect().top : row.offsetHeight + 6,
+      startY = e.clientY, target = from;
+    try { handle.setPointerCapture(e.pointerId); } catch (x) { /* ignore */ }
+    row.classList.add('dragging');
+    rows.forEach(function (r) { if (r !== row) r.classList.add('shift'); });
+    function move(ev) {
+      var dy = Math.max(-from * pitch, Math.min((3 - from) * pitch, ev.clientY - startY));
+      row.style.transform = 'translateY(' + dy + 'px)';
+      target = Math.max(0, Math.min(3, Math.round(from + dy / pitch)));
+      rows.forEach(function (r, i) {
+        if (i === from) return;
+        var sh = 0;
+        if (from < target && i > from && i <= target) sh = -pitch;
+        if (from > target && i < from && i >= target) sh = pitch;
+        r.style.transform = sh ? 'translateY(' + sh + 'px)' : '';
+      });
+    }
+    function end(ev) {
+      handle.removeEventListener('pointermove', move); handle.removeEventListener('pointerup', end);
+      handle.removeEventListener('pointercancel', end);
+      if (ev.type !== 'pointercancel') moveSeat(st, from, target);
+      render();
+    }
+    handle.addEventListener('pointermove', move); handle.addEventListener('pointerup', end); handle.addEventListener('pointercancel', end);
+  }
   function viewSetup() {
     var st = ui.setup || (ui.setup = { seats: lastSeats() || ['', '', '', ''], dealer: 0, roll: null, rules: ui.keepRules || 'hk' });
     var rii = st.rules === 'riichi', keep = ui.keepRules === st.rules ? ui.keepSettings : null;
@@ -594,14 +657,19 @@
           h('div', { class: 'grow' }, h('strong', null, 'Minimum points to win'), h('div', { class: 'note', style: 'margin-top:2px' }, 'Hands below this can’t be declared. 0 means no minimum. You can change it later in Settings.')),
           stepper(minPts, 0, 13, function (v) { st.minToWin = v; render(); }, 'minimum points')) : null),
       h('div', { class: 'card stack' },
-        h('div', null, h('strong', null, 'Seats'), h('div', { class: 'note' }, 'Fill the four seats in order, counterclockwise. Tap a player below to seat them.')),
+        h('div', null, h('strong', null, 'Seats'), h('div', { class: 'note' }, 'Fill the four seats in order, counterclockwise. Tap a player below to seat them, and drag ⠿ to change the order.')),
         h('div', { class: 'stack', style: 'gap:6px' }, [0, 1, 2, 3].map(function (i) {
           var n = st.seats[i];
-          return h('div', { class: 'slot' + (n ? ' filled' : '') },
+          return h('div', { class: 'slot' + (n ? ' filled' : ''), 'data-seat': i },
+            n ? h('button', { class: 'shandle', type: 'button', 'aria-label': 'Move ' + n + ' from seat ' + (i + 1) + ' (drag, or use the up and down arrow keys)',
+              onpointerdown: function (e) { seatDrag(e, st, i); },
+              onkeydown: function (e) { seatKey(e, st, i); } }, '⠿') : h('span', { class: 'shandle ghost', 'aria-hidden': 'true' }),
             h('span', { class: 'slotn' }, 'Seat ' + (i + 1)),
             n ? h('strong', { class: 'grow' }, pe(n)) : h('span', { class: 'grow mute small' }, 'Empty'),
             n ? h('button', { class: 'btn small', 'aria-label': 'Remove ' + n + ' from seat ' + (i + 1), onclick: function () { st.seats[i] = ''; st.roll = null; st.wall = null; render(); } }, 'Remove') : null);
-        }))),
+        })),
+        h('div', { class: 'note', style: 'margin:6px 0 0' }, 'Table view — the dealer’s wind is highlighted.'),
+        wallView(st, rii, true)),
       h('div', { class: 'card stack' },
         h('div', { class: 'switch' },
           h('input', { type: 'checkbox', id: 'practice', checked: !!st.practice, onchange: function (e) { setPractice(st, e.target.checked); } }),
@@ -633,7 +701,7 @@
   function viewNoGame(tab) {
     var installed = window.matchMedia && matchMedia('(display-mode: standalone)').matches;
     var head = [h('div', { class: 'checker', 'aria-hidden': 'true' })];
-    if (tab === 'history') return (ui.arch && viewArchive(ui.arch)) || h('div', { class: 'stack' }, head,
+    if (tab === 'history') return (ui.arch && viewArchive(ui.arch)) || (ui.player && viewPlayer(ui.player)) || h('div', { class: 'stack' }, head,
       h('div', { class: 'card stack' }, h('strong', null, 'No game yet'), h('div', { class: 'small mute' }, 'Hands, standings and exports show up here once a game is running.'),
         h('button', { class: 'btn primary', onclick: function () { ui.tab = 'table'; render(); window.scrollTo(0, 0); } }, 'Set up a game')),
       pastGamesCard());
@@ -922,7 +990,7 @@
         h('div', { class: 'tiles', style: 'margin-top:6px' }, E.DRAGONS.map(function (g, i) {
           return h('button', { class: 'tile' + (inp.dragonPungs[i] ? ' on' : ''), 'aria-pressed': inp.dragonPungs[i] ? 'true' : 'false',
             onclick: function () { upd(function (x) { x.input.dragonPungs[i] = !x.input.dragonPungs[i]; fixPair(x); }); } },
-            h('span', { class: 'big zh' }, E.DRAGON_ZH[i]), h('span', { class: 'sub' }, g));
+            h('span', { class: 'big zh dr' + i }, E.DRAGON_ZH[i]), h('span', { class: 'sub' }, g));
         })),
         (wc === 3 || dc === 2) ? h('div', { class: 'card', style: 'margin-top:8px' },
           h('div', { class: 'small', style: 'margin-bottom:6px' }, wc === 3 ? 'Is your pair also a wind? (makes Minor winds)' : 'Is your pair also a dragon? (makes Minor dragons)'),
@@ -1026,7 +1094,7 @@
     var prac = !!S.practice;
     ui.setup = { seats: prac ? (lastSeats() || ['', '', '', '']) : S.players.slice(), dealer: prac ? 0 : S.startDealer, roll: null, rules: S.rules };
     S = null; if (!prac) { try { localStorage.removeItem(KEY); } catch (e) { /* ignore */ } }
-    ui.confirm = null; ui.tab = 'table'; ui.arch = null; render(); window.scrollTo(0, 0);
+    ui.confirm = null; ui.tab = 'table'; ui.arch = null; ui.player = null; render(); window.scrollTo(0, 0);
     if (saved) toast('Game saved to Past games.'); else if (prac) toast('Practice game discarded.');
   }
   function stepper(val, min, max, on, label) {
@@ -1486,7 +1554,13 @@
   }
   function replayFor(sess) { return sess.rules === 'riichi' ? E.riichi.replay(sess) : E.replay(sess); }
   function archiveCurrent() {
-    if (!S || S.practice || !S.hands.length) return false;
+    var rec = currentRecord(); if (!rec) return false;
+    rec.id = uid(); delete rec.inProgress;
+    return saveArchive([rec].concat(loadArchive()));
+  }
+  /* the game in progress, shaped like a saved game (not stored); null for practice or no hands */
+  function currentRecord() {
+    if (!S || S.practice || !S.hands.length) return null;
     var R = replayAny(), rii = S.rules === 'riichi', G = S.settings, st;
     if (rii) {
       st = RI.finalScores(R.totals, S, R.state.pot).slice().sort(function (a, b) { return a.rank - b.rank; }).map(function (f) {
@@ -1499,16 +1573,18 @@
     var rec = { id: uid(), archivedAt: now, rules: S.rules, startedAt: S.startedAt || stamps[0] || now, endedAt: stamps.length ? stamps[stamps.length - 1] : now,
       players: S.players.slice(), hands: R.entries.filter(function (e) { return e.kind === 'win' || e.kind === 'draw'; }).length,
       over: !!R.state.matchOver, standings: st, session: JSON.parse(JSON.stringify(S)) };
-    return saveArchive([rec].concat(loadArchive()));
+    rec.id = 'current'; rec.inProgress = true;
+    return rec;
   }
+  function statsList() { var c = currentRecord(); return loadArchive().concat(c ? [c] : []); }
   function pastGamesCard() {
-    var list = loadArchive();
-    if (!list.length) return null;
+    var list = loadArchive(), inprog = currentRecord();
+    if (!list.length && !inprog) return null;
     var view = ui.histView === 'stats' ? 'stats' : 'games';
     function tab(id, label) { return h('button', { class: view === id ? 'on' : '', 'aria-pressed': view === id ? 'true' : 'false', onclick: function () { ui.histView = id; render(); } }, label); }
     return h('div', { class: 'stack' }, h('h2', null, view === 'stats' ? 'Player stats' : 'Past games'),
       h('div', { class: 'seg two', role: 'group', 'aria-label': 'Past games view' }, tab('games', 'Games'), tab('stats', 'Player stats')),
-      view === 'stats' ? statsView(list) : h('div', null, list.map(function (g) {
+      view === 'stats' ? statsView(statsList()) : !list.length ? h('div', { class: 'card small mute' }, 'No saved games yet. A game is saved when you start a new one.') : h('div', null, list.map(function (g) {
       return h('button', { class: 'gcard', onclick: function () { ui.arch = g.id; ui.exp = null; render(); window.scrollTo(0, 0); } },
         h('div', { class: 'row between' }, h('strong', null, fmtWhen(g.startedAt, true)), h('span', { class: 'pill' }, g.rules === 'riichi' ? 'Riichi' : 'Hong Kong')),
         h('div', { class: 'small mute' }, g.players.map(pe).join(' · ') + ' · ' + pl(g.hands, 'hand') + (g.over ? ' · finished' : '')),
@@ -1544,7 +1620,7 @@
     return h('div', { class: 'stack' },
       h('div', { class: 'hdr' }, h('small', null, 'Past game')),
       h('div', { class: 'checker', 'aria-hidden': 'true' }),
-      h('button', { class: 'btn small', onclick: function () { ui.arch = null; ui.exp = null; ui.delArch = null; render(); window.scrollTo(0, 0); } }, '← All games'),
+      h('button', { class: 'btn small', onclick: function () { ui.arch = null; ui.exp = null; ui.delArch = null; render(); window.scrollTo(0, 0); } }, ui.player ? '← ' + ui.player : '← All games'),
       h('div', { class: 'card stack' },
         h('div', { class: 'row between' }, h('strong', null, fmtWhen(g.startedAt, true)), h('span', { class: 'pill' }, rii ? 'Riichi' : 'Hong Kong')),
         h('div', { class: 'small mute' }, g.players.map(pe).join(' · ') + ' · ' + pl(g.hands, 'hand') + (g.over ? ' · finished' : '')),
@@ -1801,7 +1877,7 @@
       function P(i) {
         var name = sess.players[i];
         if (!name) return null;
-        return bucket.by[name] || (bucket.by[name] = { name: name, games: 0, firsts: 0, finishSum: 0, ranked: 0, hands: 0, wins: 0, selfDraws: 0, dealtIn: 0, best: null });
+        return bucket.by[name] || (bucket.by[name] = { name: name, games: 0, firsts: 0, finishSum: 0, ranked: 0, hands: 0, wins: 0, selfDraws: 0, dealtIn: 0, best: null, places: [0, 0, 0, 0], log: [], kinds: {}, opp: {} });
       }
       var seen = {};
       [0, 1, 2, 3].forEach(function (i) {
@@ -1809,7 +1885,15 @@
         p.games++;
         var rank = -1;
         (g.standings || []).some(function (x, r) { if (x && x.name === p.name) { rank = r + 1; return true; } return false; });
-        if (rank > 0) { p.ranked++; p.finishSum += rank; if (rank === 1) p.firsts++; }
+        if (rank > 0) { p.ranked++; p.finishSum += rank; if (rank === 1) p.firsts++; if (rank <= 4) p.places[rank - 1]++; }
+        var stn = (g.standings || []).filter(function (x) { return x && x.name === p.name; })[0] || {};
+        p.log.push({ id: g.id, at: g.startedAt || g.archivedAt || 0, rank: rank, a: stn.a || '', b: stn.b || '', over: !!g.over, rules: g.rules, inProg: !!g.inProgress });
+        [0, 1, 2, 3].forEach(function (j) {
+          var o = sess.players[j]; if (!o || o === p.name) return;
+          var ro = -1; (g.standings || []).some(function (x, r) { if (x && x.name === o) { ro = r + 1; return true; } return false; });
+          var e = p.opp[o] || (p.opp[o] = { name: o, games: 0, ahead: 0, behind: 0 });
+          e.games++; if (rank > 0 && ro > 0) { if (rank < ro) e.ahead++; else if (rank > ro) e.behind++; }
+        });
       });
       played.forEach(function (en) {
         [0, 1, 2, 3].forEach(function (i) { var p = P(i); if (p) p.hands++; });
@@ -1829,14 +1913,140 @@
           label = sc.total + ' pts' + (sc.capped ? ' (capped)' : '') + (sc.items && sc.items.length ? ' · ' + sc.items.slice().sort(function (a, b) { return b.pts - a.pts; }).slice(0, 2).map(function (x) { return x.label; }).join(', ') : '');
         }
         if (!w.best || val > w.best.val) w.best = { val: val, label: label };
+        var skip = rii ? ['riichi', 'ippatsu', 'menzenTsumo', 'haitei', 'houtei', 'rinshan', 'chankan'] : ['selfDrawn', 'allConcealed', 'lastTile', 'lastDiscard', 'robbingKong', 'kongReplacement', 'noFlower', 'correctFlower', 'seatWind', 'roundWind'];
+        (rii ? sc.yaku : sc.items || []).forEach(function (y) {
+          if (!y || skip.indexOf(y.id) >= 0) return;
+          var lab = String(y.label || '').replace(/ ×\d+$/, ''); if (lab) w.kinds[lab] = (w.kinds[lab] || 0) + 1;
+        });
       });
     });
     return out;
   }
+  /* ---------- rename a player everywhere ---------- */
+  function cleanName(raw) { return String(raw || '').replace(/\s+/g, ' ').trim().slice(0, 16); }
+  function allKnownNames(list) {
+    var out = roster.slice();
+    function add(n) { if (n && out.indexOf(n) < 0) out.push(n); }
+    if (S) S.players.forEach(add);
+    list.forEach(function (g) { (g.players || []).forEach(add); ((g.session && g.session.players) || []).forEach(add); });
+    return out;
+  }
+  // returns { ok, name } | { error } | { needMerge, target }
+  function renamePlayer(from, rawTo, confirmMerge) {
+    var to = cleanName(rawTo);
+    if (!to) return { error: 'Enter a name.' };
+    if (to === from) return { ok: true, name: from, same: true };
+    var list = loadArchive(), known = allKnownNames(list);
+    var target = known.filter(function (n) { return n !== from && n.toLowerCase() === to.toLowerCase(); })[0];
+    var caseOnly = from.toLowerCase() === to.toLowerCase();
+    var final = target || to;
+    if (target && !caseOnly) {
+      var clash = list.some(function (g) { var pl2 = (g.session && g.session.players) || g.players || []; return pl2.indexOf(from) >= 0 && pl2.indexOf(target) >= 0; })
+        || (S && S.players.indexOf(from) >= 0 && S.players.indexOf(target) >= 0)
+        || (ui.setup && ui.setup.seats && ui.setup.seats.indexOf(from) >= 0 && ui.setup.seats.indexOf(target) >= 0);
+      if (clash) return { error: from + ' and ' + target + ' have played in the same game, so they can’t be merged.' };
+      if (!confirmMerge) return { needMerge: true, target: target };
+    }
+    function f(n) { return n === from ? final : n; }
+    var seen = {}, nr = [];
+    roster.map(f).forEach(function (n) { var k = n.toLowerCase(); if (!seen[k]) { seen[k] = 1; nr.push(n); } });
+    roster = nr; saveRoster();
+    var fk = from.toLowerCase(), tk = final.toLowerCase();
+    if (fk !== tk) { if (!emojiMap[tk] && emojiMap[fk]) emojiMap[tk] = emojiMap[fk]; delete emojiMap[fk]; saveEmoji(); }
+    var ls = lastSeats(); if (ls) { try { localStorage.setItem(LAST_KEY, JSON.stringify(ls.map(f))); } catch (e) { /* ignore */ } }
+    if (S) { S.players = S.players.map(f); save(); }
+    if (ui.setup) { if (ui.setup.seats) ui.setup.seats = ui.setup.seats.map(f); if (ui.setup.realSeats) ui.setup.realSeats = ui.setup.realSeats.map(f); }
+    list.forEach(function (g) {
+      if (g.players) g.players = g.players.map(f);
+      if (g.session && g.session.players) g.session.players = g.session.players.map(f);
+      if (g.standings) g.standings.forEach(function (x) { if (x && x.name === from) x.name = final; });
+    });
+    if (list.length) saveArchive(list);
+    if (ui.player === from) ui.player = final;
+    ui.tw = null; ui.resCache = null; ui.ren = null;
+    return { ok: true, name: final, merged: !!(target && !caseOnly) };
+  }
+  function startRename(name) { ui.ren = { from: name, val: name, err: '', merge: null }; render(); setTimeout(function () { var i = document.getElementById('renin'); if (i) { i.focus(); i.select(); } }, 0); }
+  function renameBlock() {
+    var r = ui.ren; if (!r) return null;
+    function go(confirmMerge) {
+      var res = renamePlayer(r.from, r.val, confirmMerge);
+      if (res.error) { r.err = res.error; r.merge = null; render(); return; }
+      if (res.needMerge) { r.merge = res.target; r.err = ''; render(); return; }
+      ui.ren = null; render(); toast(res.same ? 'No change.' : res.merged ? 'Merged into ' + res.name + '.' : 'Renamed to ' + res.name + '.');
+    }
+    var input = h('input', { type: 'text', id: 'renin', maxlength: 16, value: r.val, 'aria-label': 'New name for ' + r.from, autocomplete: 'off', enterkeyhint: 'done',
+      oninput: function (e) { r.val = e.target.value; r.merge = null; r.err = ''; },
+      onkeydown: function (e) { if (e.key === 'Enter') { e.preventDefault(); go(false); } else if (e.key === 'Escape') { ui.ren = null; render(); } } });
+    return h('div', { class: 'card stack renamebox' },
+      h('strong', null, 'Rename ' + pe(r.from)),
+      h('div', { class: 'note', style: 'margin-top:0' }, 'The new name also replaces the old one in your saved games.'),
+      input,
+      r.err ? h('div', { class: 'err' }, r.err) : null,
+      r.merge ? h('div', { class: 'err' }, '“' + r.merge + '” already exists. Merge ' + r.from + ' into ' + r.merge + '? Their stats will be combined.') : null,
+      h('div', { class: 'row', style: 'gap:8px' },
+        r.merge ? h('button', { class: 'btn small danger', onclick: function () { go(true); } }, 'Merge') : h('button', { class: 'btn small', onclick: function () { go(false); } }, 'Save'),
+        h('button', { class: 'btn small', onclick: function () { ui.ren = null; render(); } }, 'Cancel')));
+  }
+
+  /* ---------- player page ---------- */
+  function viewPlayer(name) {
+    var list = statsList(), all = computeStats(list, replayFor);
+    var kinds = [['hk', 'Hong Kong'], ['riichi', 'Riichi']].filter(function (k) { return all[k[0]].by[name]; });
+    var back = h('button', { class: 'btn small', onclick: function () { ui.player = null; ui.ren = null; render(); window.scrollTo(0, 0); } }, '← All players');
+    var head = h('div', { class: 'card row between' },
+      h('div', null, h('strong', { style: 'font-size:19px' }, pe(name))),
+      h('button', { class: 'btn small', 'aria-label': 'Rename ' + name, onclick: function () { startRename(name); } }, '✎ Rename'));
+    if (!kinds.length) return h('div', { class: 'stack' }, back, head, renameBlock(), h('div', { class: 'card small mute' }, 'No games with ' + name + ' yet. Stats appear once a game they played has at least one hand.'));
+    var cur = kinds.some(function (k) { return k[0] === ui.statsRules; }) ? ui.statsRules : kinds.slice().sort(function (a, b) { return all[b[0]].by[name].games - all[a[0]].by[name].games; })[0][0];
+    var bucket = all[cur], p = bucket.by[name], rii = cur === 'riichi';
+    function pct(n, d) { return d ? Math.round(100 * n / d) + '%' : '—'; }
+    var ord = ['1st', '2nd', '3rd', '4th'], colors = ['var(--g)', '#8fd19e', '#f0c36d', '#e58a6b'];
+    var bar = p.ranked ? h('div', { class: 'stack', style: 'gap:6px' },
+      h('div', { class: 'pbar', role: 'img', 'aria-label': 'Finishes: ' + p.places.map(function (n, i) { return ord[i] + ' ' + n; }).join(', ') },
+        p.places.map(function (n, i) { return n ? h('span', { style: 'flex:' + n + ';background:' + colors[i] }, n) : null; })),
+      h('div', { class: 'row between small mute' }, p.places.map(function (n, i) { return h('span', null, ord[i] + ' ' + n); }))) : null;
+    var log = p.log.slice().sort(function (a, b) { return (b.at || 0) - (a.at || 0); });
+    var form = log.slice(0, 8).map(function (x) { return x.rank > 0 ? h('span', { class: 'fchip r' + x.rank }, String(x.rank)) : h('span', { class: 'fchip' }, '·'); });
+    var fav = Object.keys(p.kinds).map(function (k) { return [k, p.kinds[k]]; }).sort(function (a, b) { return b[1] - a[1] || a[0].localeCompare(b[0]); }).slice(0, 5);
+    var opps = Object.keys(p.opp).map(function (k) { return p.opp[k]; }).sort(function (a, b) { return b.games - a.games || a.name.localeCompare(b.name); });
+    function pc(from, to) { return bucket.pairs[JSON.stringify([from, to])] || 0; }
+    var dates = log.map(function (x) { return x.at; }).filter(Boolean);
+    return h('div', { class: 'stack' }, back, head, renameBlock(),
+      kinds.length > 1 ? h('div', { class: 'seg two', role: 'group', 'aria-label': 'Ruleset' }, kinds.map(function (k) {
+        return h('button', { class: cur === k[0] ? 'on' : '', 'aria-pressed': cur === k[0] ? 'true' : 'false', onclick: function () { ui.statsRules = k[0]; render(); } }, k[1]);
+      })) : null,
+      h('div', { class: 'card stack' },
+        h('div', { class: 'row between' }, h('strong', null, 'Overview'), h('span', { class: 'pill' }, pl(p.games, 'game'))),
+        h('div', { class: 'small' }, 'Finished 1st ' + pl(p.firsts, 'time') + (p.ranked ? ' (' + pct(p.firsts, p.ranked) + ') · average finish ' + (p.finishSum / p.ranked).toFixed(1) : '')),
+        bar,
+        h('div', { class: 'small' }, 'Won ' + p.wins + ' of ' + pl(p.hands, 'hand') + ' (' + pct(p.wins, p.hands) + ') · self-drawn ' + pct(p.selfDraws, p.wins) + ' of wins'),
+        h('div', { class: 'small' }, 'Dealt in ' + pl(p.dealtIn, 'time') + ' (' + pct(p.dealtIn, p.hands) + ' of hands)'),
+        p.best ? h('div', { class: 'small' }, 'Best hand: ' + p.best.label) : null,
+        dates.length ? h('div', { class: 'small mute' }, 'Played ' + fmtWhen(Math.min.apply(null, dates), true).replace(/,\s*\d+:\d+.*$/, '') + ' – ' + fmtWhen(Math.max.apply(null, dates), true).replace(/,\s*\d+:\d+.*$/, '')) : null),
+      form.length ? h('div', { class: 'card stack' }, h('strong', null, 'Recent form'), h('div', { class: 'row', style: 'gap:6px;flex-wrap:wrap' }, form), h('div', { class: 'small mute' }, 'Finishing place in the last ' + pl(form.length, 'game') + ', newest first')) : null,
+      fav.length ? h('div', { class: 'card stack' }, h('strong', null, 'Favorite hands'),
+        fav.map(function (x) { return h('div', { class: 'row between' }, h('span', null, x[0]), h('b', null, pl(x[1], 'win'))); })) : null,
+      opps.length ? h('div', { class: 'card stack' }, h('strong', null, 'Head to head'),
+        opps.map(function (o) {
+          return h('div', { class: 'stack', style: 'gap:2px' },
+            h('div', { class: 'row between' }, h('span', null, 'vs ' + pe(o.name)), h('span', { class: 'small mute' }, pl(o.games, 'game') + ' together')),
+            h('div', { class: 'small' }, 'Finished ahead ' + o.ahead + ' · behind ' + o.behind + ' · dealt in to ' + nameOnly(o.name) + ' ' + pc(name, o.name) + '× · ' + nameOnly(o.name) + ' dealt in ' + pc(o.name, name) + '×'));
+        })) : null,
+      h('div', { class: 'card stack' }, h('strong', null, 'Games'),
+        log.slice(0, 12).map(function (x) {
+          return h('button', { class: 'plog', onclick: function () { if (x.inProg) { ui.player = null; ui.tab = 'table'; } else { ui.arch = x.id; ui.exp = null; } render(); window.scrollTo(0, 0); } },
+            h('span', null, fmtWhen(x.at, true).replace(/,\s*\d+:\d+.*$/, '') + (x.inProg ? ' · in progress' : '')),
+            h('span', { class: 'small mute' }, (x.rank > 0 ? ord[x.rank - 1] : '—') + (x.inProg ? ' so far' : '') + ' · ' + x.a + (x.over ? ' · finished' : '')));
+        }),
+        log.length > 12 ? h('div', { class: 'small mute' }, 'Showing the latest 12 of ' + log.length + '.') : null),
+      h('div', { class: 'note' }, 'Counts saved games (the latest 60 are kept) and the game in progress.'));
+  }
+  function nameOnly(n) { return n; }
   function statsView(list) {
     var all = computeStats(list, replayFor);
     var kinds = [['hk', 'Hong Kong'], ['riichi', 'Riichi']].filter(function (k) { return all[k[0]].games > 0; });
-    if (!kinds.length) return h('div', { class: 'card small mute' }, 'Stats appear once a saved game has at least one hand.');
+    if (!kinds.length) return h('div', { class: 'card small mute' }, 'Stats appear once a game has at least one hand.');
     var cur = kinds.some(function (k) { return k[0] === ui.statsRules; }) ? ui.statsRules
       : kinds.slice().sort(function (a, b) { return all[b[0]].games - all[a[0]].games; })[0][0];
     var b = all[cur];
@@ -1854,13 +2064,13 @@
         pairs.map(function (x) { return h('div', { class: 'row between' }, h('span', null, pe(x.from) + ' → ' + pe(x.to)), h('b', null, pl(x.n, 'time'))); })) : null,
       people.map(function (p) {
         return h('div', { class: 'card stack' },
-          h('div', { class: 'row between' }, h('strong', null, pe(p.name)), h('span', { class: 'pill' }, pl(p.games, 'game'))),
+          h('div', { class: 'row between' }, h('button', { class: 'plink', onclick: function () { ui.player = p.name; render(); window.scrollTo(0, 0); } }, pe(p.name) + ' ›'), h('span', { class: 'pill' }, pl(p.games, 'game'))),
           h('div', { class: 'small' }, 'Finished 1st ' + pl(p.firsts, 'time') + (p.ranked ? ' · average finish ' + (p.finishSum / p.ranked).toFixed(1) : '')),
           h('div', { class: 'small' }, 'Won ' + p.wins + ' of ' + pl(p.hands, 'hand') + ' (' + pct(p.wins, p.hands) + ') · self-drawn ' + pct(p.selfDraws, p.wins) + ' of wins'),
           h('div', { class: 'small' }, 'Dealt in ' + pl(p.dealtIn, 'time') + ' (' + pct(p.dealtIn, p.hands) + ' of hands)'),
           p.best ? h('div', { class: 'small mute' }, 'Best hand: ' + p.best.label) : null);
       }),
-      h('div', { class: 'note' }, 'Counts your ' + pl(b.games, (cur === 'hk' ? 'Hong Kong' : 'Riichi') + ' game') + ' in Past games (the latest 60 are kept). The game in progress joins when you start a new one.'));
+      h('div', { class: 'note' }, 'Counts your ' + pl(b.games, (cur === 'hk' ? 'Hong Kong' : 'Riichi') + ' game') + ' — saved games (the latest 60 are kept) plus the game in progress.'));
   }
 
   /* ---------- keep the screen on during a game ---------- */
