@@ -342,3 +342,13 @@ textarea.exp{width:100%;font:12px/1.35 ui-monospace,SFMono-Regular,Menlo,Consola
 .plog{all:unset;box-sizing:border-box;display:flex;justify-content:space-between;gap:10px;width:100%;padding:9px 2px;border-top:1px solid var(--line);cursor:pointer;color:var(--ink);font-size:14px}
 .plog:first-of-type{border-top:0}
 .plog:focus-visible{outline:2px solid var(--g2);border-radius:6px}
+
+/* cheat sheet: share button + image preview */
+.sheet-h .hbtns{display:flex;gap:8px}
+#cheatimg{z-index:50}
+.cheatpic{display:block;width:100%;height:auto;border-radius:12px;border:1.5px solid var(--line);margin-top:10px;-webkit-touch-callout:default;user-select:auto}
+.ibtn{display:inline-flex;align-items:center;justify-content:center;width:42px;height:42px;padding:0;border-radius:12px;border:1.5px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer;-webkit-tap-highlight-color:transparent}
+.ibtn.primary{background:var(--on);border-color:var(--on);color:var(--onink)}
+.ibtn:active{transform:scale(.95)}
+.ibtn:focus-visible{outline:2px solid var(--g);outline-offset:2px}
+.ibtn:disabled,.ibtn.busy{opacity:.55;cursor:default}

@@ -147,21 +147,27 @@
   function cheatSettings() {
     return (S && S.rules === 'riichi' && S.settings) || E.riichi.mergeSettings(ui.keepRules === 'riichi' ? ui.keepSettings : null);
   }
-  function cheatSticks(G) {
+  function stickCheatRows(G) {
     var f = function (n) { return Number(n).toLocaleString('en-US'); };
     var bet = 'A riichi bet is one ' + f(G.riichiStick || 1000) + ' stick.', honba = 'Each honba counter adds ' + f(G.honbaValue || 300) + ' to the winner.';
-    var colored = [
-      [10000, 'Red, nine dots with a big one at each end.'],
-      [5000, 'Yellow, five dots like a die.'],
-      [1000, 'Blue, one dot. ' + bet],
-      [500, 'Green, five dots in a row.'],
-      [100, 'White, eight dots. ' + honba]
-    ], classic = [
-      [10000, 'Big red dot.'],
-      [5000, 'Five red dots.'],
-      [1000, 'One black dot. ' + bet],
-      [100, 'Eight small dots. ' + honba]
-    ];
+    return {
+      colored: [
+        [10000, 'Red, nine dots with a big one at each end.'],
+        [5000, 'Yellow, five dots like a die.'],
+        [1000, 'Blue, one dot. ' + bet],
+        [500, 'Green, five dots in a row.'],
+        [100, 'White, eight dots. ' + honba]
+      ], classic: [
+        [10000, 'Big red dot.'],
+        [5000, 'Five red dots.'],
+        [1000, 'One black dot. ' + bet],
+        [100, 'Eight small dots. ' + honba]
+      ]
+    };
+  }
+  function cheatSticks(G) {
+    var f = function (n) { return Number(n).toLocaleString('en-US'); };
+    var sr = stickCheatRows(G), colored = sr.colored, classic = sr.classic;
     function group(title, rows, draw, active) {
       return h('div', { class: 'stickgroup' },
         h('div', { class: 'small cnote stickhead' }, title + (active ? ' · showing on the table' : '')),
@@ -233,33 +239,266 @@
       }) }
     ];
   }
+  function cheatRow(sec, r) {
+    var o = { name: '', badge: '', desc: '', tag: null, en: null, val: null, hot: false, shade: null };
+    if (Array.isArray(r)) {
+      var it = E.ITEMS[r[0]];
+      o.name = r[2] || it.label; o.badge = it.pts + (it.pts === 1 ? ' pt' : ' pts'); o.desc = r[1]; o.val = it.pts; o.hot = r[3] === 'hot';
+    } else { o.name = r.n; o.badge = r.b; o.desc = r.d; o.tag = r.t; o.en = r.en; o.val = r.v != null ? r.v : null; }
+    o.shade = !sec.gold && !sec.purple && o.val != null ? Math.round((0.55 + 0.45 * Math.min(o.val, sec.cap || 8) / (sec.cap || 8)) * 100) / 100 : null;
+    return o;
+  }
   function cheatCard(sec) {
     return h('div', { class: 'sec cheatsec' + (sec.gold ? ' gold' : '') + (sec.purple ? ' purple' : '') },
       h('h3', null, (sec.gold ? (sec.icon || '🌟') + ' ' : sec.purple ? sec.icon + ' ' : '') + sec.title + (sec.gold ? ' ✨' : '')),
       sec.note ? h('div', { class: 'small cnote' }, sec.note) : null,
       h('div', { class: 'cheatrows' }, sec.rows.map(function (r) {
-        var name, badge, desc, tag = null, en = null, val = null, hot = false;
-        if (Array.isArray(r)) {
-          var it = E.ITEMS[r[0]];
-          name = r[2] || it.label; badge = it.pts + (it.pts === 1 ? ' pt' : ' pts'); desc = r[1]; val = it.pts; hot = r[3] === 'hot';
-        } else { name = r.n; badge = r.b; desc = r.d; tag = r.t; en = r.en; val = r.v != null ? r.v : null; }
-        var shade = !sec.gold && !sec.purple && val != null ? Math.round((0.55 + 0.45 * Math.min(val, sec.cap || 8) / (sec.cap || 8)) * 100) / 100 : null;
+        var o = cheatRow(sec, r);
         return h('div', { class: 'crow' },
           h('div', { class: 'ctop' },
-            h('span', { class: 'cname' }, name),
-            tag ? h('span', { class: 'ctag' }, tag) : null,
-            h('span', hot ? { class: 'cpts hot' } : shade != null ? { class: 'cpts scaled', style: '--a:' + shade } : { class: 'cpts' }, badge)),
-          desc || en ? h('div', { class: 'cdesc' }, en ? h('span', { class: 'cen' }, en + (desc ? '. ' : '')) : null, desc || null) : null);
+            h('span', { class: 'cname' }, o.name),
+            o.tag ? h('span', { class: 'ctag' }, o.tag) : null,
+            h('span', o.hot ? { class: 'cpts hot' } : o.shade != null ? { class: 'cpts scaled', style: '--a:' + o.shade } : { class: 'cpts' }, o.badge)),
+          o.desc || o.en ? h('div', { class: 'cdesc' }, o.en ? h('span', { class: 'cen' }, o.en + (o.desc ? '. ' : '')) : null, o.desc || null) : null);
       })));
+  }
+  /* ---------- cheat sheet as an image ---------- */
+  var CHEAT_THEME = {
+    hk: { bg: '#fdf5ee', card: '#ffffff', ink: '#12331c', mute: '#52705a', line: '#cfe6d5', on: [28, 125, 54], band: '#2fb34e', title: '#15803d' },
+    ri: { bg: '#fff2f8', card: '#ffffff', ink: '#3b0d24', mute: '#8c4a69', line: '#f8c4dc', on: [224, 18, 127], band: '#ff2d95', title: '#15803d' }
+  };
+  var CHEAT_SKIN = {
+    plain: null,
+    gold: { stops: ['#fff8d9', '#ffe8a0', '#fff4c4', '#ffd763'], border: '#d9a21b', title: '#8a5a00', desc: '#6b4c08', name: '#2b1d00', en: '#4a3200', sep: 'rgba(138,100,16,.25)', badge: ['#e8a90c', '#b8860b'], tag: 'rgba(138,100,16,.4)' },
+    purple: { stops: ['#f6edff', '#e8d6fb', '#f3e8ff', '#d9bff5'], border: '#8e5cc9', title: '#6a2fb0', desc: '#4f2b7d', name: '#2a1245', en: '#3d1d68', sep: 'rgba(91,45,145,.22)', badge: ['#9b5de5', '#6a2fb0'], tag: 'rgba(91,45,145,.4)' }
+  };
+  function cheatModel(kind) {
+    var rii = kind === 'riichi', G = rii ? cheatSettings() : null;
+    var secs = (rii ? cheatRii(G).map(function (x) { x.cap = 6; return x; }) : CHEAT_HK).map(function (sec) {
+      return { title: sec.title, note: sec.note || '', skin: sec.gold ? 'gold' : sec.purple ? 'purple' : 'plain',
+        icon: sec.gold ? (sec.icon || '🌟') : sec.purple ? sec.icon : '', rows: sec.rows.map(function (r) { return cheatRow(sec, r); }) };
+    });
+    var sticks = null;
+    if (rii) {
+      var sr = stickCheatRows(G), f = function (n) { return Number(n).toLocaleString('en-US'); };
+      sticks = { note: 'Everyone starts with ' + f(G.startPoints || 25000) + ' points. Sticks are marked by their dots. Your set may be either style.',
+        groups: [{ title: 'Classic sticks', rows: sr.classic, draw: classicStickSvg, vw: 38, vh: 10 }, { title: 'Colored set', rows: sr.colored, draw: coloredStickSvg, vw: 64, vh: 11 }] };
+    }
+    return { rii: rii, theme: CHEAT_THEME[rii ? 'ri' : 'hk'], secs: secs, sticks: sticks,
+      title: (rii ? 'Riichi' : 'Hong Kong') + ' hands cheat sheet',
+      intro: rii ? 'Han add up. You need at least one yaku to win. Dora alone can’t win.' : 'Points add up. A hand needs the minimum set for the game before you can declare it.' };
+  }
+  function loadSvgImage(svg, vw, vh) {
+    return new Promise(function (resolve) {
+      var big = svg.replace(/width="[^"]*" height="[^"]*"/, 'width="' + vw * 12 + '" height="' + vh * 12 + '"').replace('<svg ', '<svg xmlns="http://www.w3.org/2000/svg" ');
+      var im = new Image();
+      im.onload = function () { resolve(im); };
+      im.onerror = function () { resolve(null); };
+      im.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(big);
+    });
+  }
+  function drawCheatImage(kind) {
+    var M = cheatModel(kind), T = M.theme;
+    var FONT = 'system-ui, -apple-system, "Segoe UI", Roboto, "PingFang HK", "Noto Sans HK", "Microsoft JhengHei", sans-serif';
+    var W = 1080, pad = 48, inner = 32, cw = W - pad * 2, tw = cw - inner * 2;
+    var imgJobs = [];
+    if (M.sticks) M.sticks.groups.forEach(function (gr) { gr.rows.forEach(function (r) { imgJobs.push(loadSvgImage(gr.draw(r[0]), gr.vw, gr.vh).then(function (im) { r.img = im; })); }); });
+    return Promise.all(imgJobs).then(function () {
+      var mc = document.createElement('canvas'), m = mc.getContext('2d');
+      function fnt(w, px) { return w + ' ' + px + 'px ' + FONT; }
+      // wrap runs of [text, bold] into lines of [{t, bold, x}] fitting maxW
+      function flow(runs, maxW, px) {
+        var lines = [[]], x = 0, words = [];
+        runs.forEach(function (r) { String(r[0]).split(/(\s+)/).forEach(function (w) { if (w) words.push({ t: w, b: r[1] }); }); });
+        words.forEach(function (w) {
+          m.font = fnt(w.b ? 800 : 500, px);
+          var wd = m.measureText(w.t).width, sp = /^\s+$/.test(w.t);
+          if (sp && x === 0) return;
+          if (!sp && x + wd > maxW && x > 0) { lines.push([]); x = 0; }
+          lines[lines.length - 1].push({ t: w.t, b: w.b, x: x, w: wd }); x += wd;
+        });
+        return lines;
+      }
+      function wrapPlain(text, maxW, px, weight) {
+        m.font = fnt(weight, px); var out = [], cur = '';
+        String(text).split(' ').forEach(function (w) { var t = cur ? cur + ' ' + w : w; if (m.measureText(t).width > maxW && cur) { out.push(cur); cur = w; } else cur = t; });
+        if (cur) out.push(cur); return out;
+      }
+      var LH = 36, DESC = 26, NAME = 31;
+      function layRow(o) {
+        m.font = fnt(800, 25);
+        var badgeW = Math.ceil(m.measureText(o.badge).width) + 36;
+        m.font = fnt(700, 21); var tagW = o.tag ? Math.ceil(m.measureText(o.tag).width) + 24 : 0;
+        var nameMax = tw - badgeW - 20;
+        var nl = wrapPlain(o.name, nameMax, NAME, 700);
+        m.font = fnt(700, NAME); var lastW = m.measureText(nl[nl.length - 1]).width;
+        var tagInline = o.tag && lastW + 14 + tagW <= nameMax;
+        var h = 22 + nl.length * 40 + (o.tag && !tagInline ? 38 : 0);
+        var dl = null;
+        if (o.desc || o.en) { dl = flow(o.en ? [[o.en + (o.desc ? '. ' : ''), true], [o.desc || '', false]] : [[o.desc, false]], tw, DESC); h += 4 + dl.length * LH; }
+        return { o: o, nl: nl, dl: dl, badgeW: badgeW, tagW: tagW, tagInline: tagInline, lastW: lastW, h: h + 18 };
+      }
+      var blocks = [];
+      M.secs.forEach(function (sec) {
+        var rows = sec.rows.map(layRow), nl = sec.note ? wrapPlain(sec.note, tw, 24, 500) : [];
+        var head = 24 + 34 + (nl.length ? 8 + nl.length * 32 : 0) + 10;
+        var h = head + rows.reduce(function (a, r) { return a + r.h; }, 0) + 12;
+        blocks.push({ sec: sec, rows: rows, nl: nl, head: head, h: h });
+      });
+      if (M.sticks) {
+        var sn = wrapPlain(M.sticks.note, tw, 24, 500), sh = 24 + 34 + 8 + sn.length * 32 + 10, groups = [];
+        M.sticks.groups.forEach(function (gr) {
+          var imgW = 190, tx = imgW + 28, rows = gr.rows.map(function (r) {
+            var dl = wrapPlain(r[1], tw - tx, DESC, 500); return { r: r, dl: dl, h: Math.max(22 + 40 + dl.length * LH + 18, 100) };
+          });
+          groups.push({ gr: gr, rows: rows, h: 46 + rows.reduce(function (a, r) { return a + r.h; }, 0) });
+        });
+        blocks.push({ sticks: true, nl: sn, head: sh, groups: groups, h: sh + groups.reduce(function (a, g) { return a + g.h; }, 0) + 12 });
+      }
+      var titlePx = 64; m.font = fnt(800, titlePx); while (titlePx > 36 && m.measureText(M.title).width > cw) { titlePx -= 2; m.font = fnt(800, titlePx); }
+      var introL = wrapPlain(M.intro, cw, 30, 600);
+      var topH = 72 + 40 + 84 + 20 + introL.length * 42 + 28;
+      var H = topH + blocks.reduce(function (a, b) { return a + b.h + 24; }, 0) + 96;
+      var scale = Math.min(1, Math.sqrt(15000000 / (W * H)));
+      var c = document.createElement('canvas'); c.width = Math.round(W * scale); c.height = Math.round(H * scale);
+      var g = c.getContext('2d'); g.scale(scale, scale); g.textBaseline = 'alphabetic';
+      function rr(x, y, w, hh, r) { g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + hh, r); g.arcTo(x + w, y + hh, x, y + hh, r); g.arcTo(x, y + hh, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); }
+      function rgba(a, al) { return 'rgba(' + a[0] + ',' + a[1] + ',' + a[2] + ',' + al + ')'; }
+      g.fillStyle = T.bg; g.fillRect(0, 0, W, H);
+      var sq = 36;
+      for (var yy = 0; yy < 2; yy++) for (var xx = 0; xx * sq < W; xx++) { g.fillStyle = (xx + yy) % 2 ? T.bg : T.band; g.fillRect(xx * sq, yy * sq, sq, sq); }
+      g.fillStyle = T.ink; g.font = fnt(800, titlePx); g.fillText(M.title, pad, 172);
+      g.fillStyle = T.mute; g.font = fnt(600, 30);
+      introL.forEach(function (l, i) { g.fillText(l, pad, 226 + i * 42); });
+      var y = topH;
+      blocks.forEach(function (b) {
+        var sec = b.sec, sk = sec ? CHEAT_SKIN[sec.skin] : null;
+        // card
+        if (sk) { var gr = g.createLinearGradient(pad, y, pad + cw, y + b.h); sk.stops.forEach(function (c2, i) { gr.addColorStop(i / (sk.stops.length - 1), c2); }); g.fillStyle = gr; }
+        else g.fillStyle = T.card;
+        rr(pad, y, cw, b.h, 26); g.fill();
+        g.strokeStyle = sk ? sk.border : T.line; g.lineWidth = 3; rr(pad, y, cw, b.h, 26); g.stroke();
+        var x0 = pad + inner, cy = y + 24;
+        g.fillStyle = sk ? sk.title : T.title; g.font = fnt(800, 26);
+        if ('letterSpacing' in g) g.letterSpacing = '1.5px';
+        var ttl = (sec ? (sec.icon ? sec.icon + ' ' : '') + sec.title + (sec.skin === 'gold' ? ' ✨' : '') : 'Point sticks').toUpperCase();
+        g.fillText(ttl, x0, cy + 28);
+        if ('letterSpacing' in g) g.letterSpacing = '0px';
+        cy += 34;
+        g.fillStyle = sk ? sk.desc : T.mute; g.font = fnt(500, 24);
+        if (b.nl.length) { cy += 8; b.nl.forEach(function (l, i) { g.fillText(l, x0, cy + 24 + i * 32); }); cy += b.nl.length * 32; }
+        cy += 10;
+        if (sec) {
+          b.rows.forEach(function (r, i) {
+            var o = r.o, ry = cy;
+            if (i > 0) { g.fillStyle = sk ? sk.sep : T.line; g.fillRect(x0, ry, tw, 2); }
+            ry += 22;
+            g.font = fnt(700, NAME); g.fillStyle = sk ? sk.name : T.ink;
+            r.nl.forEach(function (l, k) { g.fillText(l, x0, ry + 30 + k * 40); });
+            var lastY = ry + 30 + (r.nl.length - 1) * 40;
+            if (o.tag) {
+              var tx = r.tagInline ? x0 + r.lastW + 14 : x0, ty = r.tagInline ? lastY : lastY + 38;
+              g.strokeStyle = sk ? sk.tag : T.line; g.lineWidth = 2; rr(tx, ty - 25, r.tagW, 34, 17); g.stroke();
+              g.font = fnt(700, 21); g.fillStyle = sk ? sk.desc : T.mute; g.fillText(o.tag, tx + 12, ty - 2);
+            }
+            // badge pill, aligned to the first name line
+            var bx = x0 + tw - r.badgeW, by = ry + 2;
+            if (sk) { var bg = g.createLinearGradient(bx, by, bx + r.badgeW, by + 40); bg.addColorStop(0, sk.badge[0]); bg.addColorStop(1, sk.badge[1]); g.fillStyle = bg; }
+            else g.fillStyle = o.hot ? '#e0a100' : o.shade != null ? rgba(T.on, o.shade) : rgba(T.on, 1);
+            rr(bx, by, r.badgeW, 40, 20); g.fill();
+            g.fillStyle = '#fff'; g.font = fnt(800, 25); g.textAlign = 'center'; g.fillText(o.badge, bx + r.badgeW / 2, by + 28); g.textAlign = 'left';
+            if (r.dl) {
+              var dy = ry + r.nl.length * 40 + (o.tag && !r.tagInline ? 38 : 0) + 4;
+              r.dl.forEach(function (ln, k) {
+                ln.forEach(function (w) {
+                  g.font = fnt(w.b ? 800 : 500, DESC); g.fillStyle = w.b ? (sk ? sk.en : T.ink) : (sk ? sk.desc : T.mute);
+                  g.fillText(w.t, x0 + w.x, dy + 26 + k * LH);
+                });
+              });
+            }
+            cy += r.h;
+          });
+        } else {
+          b.groups.forEach(function (gp) {
+            g.fillStyle = T.ink; g.font = fnt(800, 28); g.fillText(gp.gr.title, x0, cy + 38); cy += 46;
+            gp.rows.forEach(function (r, i) {
+              var ry = cy;
+              if (i > 0) { g.fillStyle = T.line; g.fillRect(x0, ry, tw, 2); }
+              var im = r.r.img, iw = 190, ih = iw * gp.gr.vh / gp.gr.vw;
+              if (im) { g.save(); g.shadowColor = 'rgba(0,0,0,.25)'; g.shadowOffsetY = 2; g.drawImage(im, x0, ry + r.h / 2 - ih / 2, iw, ih); g.restore(); }
+              var tx = x0 + 190 + 28;
+              g.fillStyle = T.ink; g.font = fnt(700, NAME); g.fillText(Number(r.r[0]).toLocaleString('en-US') + ' points', tx, ry + 22 + 30);
+              g.fillStyle = T.mute; g.font = fnt(500, DESC);
+              r.dl.forEach(function (l, k) { g.fillText(l, tx, ry + 22 + 40 + 26 + k * LH); });
+              cy += r.h;
+            });
+          });
+        }
+        y += b.h + 24;
+      });
+      g.fillStyle = T.mute; g.font = fnt(600, 26); g.textAlign = 'center'; g.fillText('Made with Tile Tally', W / 2, H - 44); g.textAlign = 'left';
+      return c;
+    });
+  }
+  var ICON_PATHS = {
+    share: '<path d="M12 3v12M8 7l4-4 4 4M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/>',
+    download: '<path d="M12 3v12M8 11l4 4 4-4M5 20h14"/>',
+    close: '<path d="M6 6l12 12M18 6L6 18"/>'
+  };
+  function iconBtn(id, label, icon, onclick, cls) {
+    var b = h('button', { class: 'ibtn' + (cls ? ' ' + cls : ''), id: id, type: 'button', 'aria-label': label, title: label, onclick: onclick });
+    b.innerHTML = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + ICON_PATHS[icon] + '</svg>';
+    return b;
+  }
+  function closeCheatImg() {
+    var el = document.getElementById('cheatimg'); if (!el) return;
+    var im = el.querySelector('img'); if (im && im.src) { try { URL.revokeObjectURL(im.src); } catch (e) { /* ignore */ } }
+    el.remove();
+    var b = document.getElementById('cheatshare'); if (b) b.focus();
+  }
+  function showCheatImage(blob, fname) {
+    if (document.getElementById('cheatimg')) closeCheatImg();
+    var url = URL.createObjectURL(blob);
+    var el = h('div', { class: 'sheet', id: 'cheatimg', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Cheat sheet image' },
+      h('div', { class: 'sheet-h' }, h('strong', null, 'Cheat sheet image'),
+        h('div', { class: 'hbtns' }, iconBtn('cheatimgdl', 'Download image', 'download', function () { downloadBlob(blob, fname); }), iconBtn('cheatimgclose', 'Close image', 'close', closeCheatImg))),
+      h('div', { class: 'sheet-b' }, h('div', { class: 'small cintro' }, 'Sharing isn’t available here. Press and hold the picture to save it, or use the download icon.'),
+        h('img', { class: 'cheatpic', src: url, alt: 'Hands cheat sheet' })));
+    document.body.appendChild(el);
+    document.getElementById('cheatimgclose').focus();
+  }
+  var cheatBusy = false;
+  function cheatImage(kind, mode) {
+    if (cheatBusy) return; cheatBusy = true;
+    var btns = [document.getElementById('cheatshare'), document.getElementById('cheatdl')];
+    btns.forEach(function (b) { if (b) { b.disabled = true; b.classList.add('busy'); } });
+    function done() { cheatBusy = false; btns.forEach(function (b) { if (b) { b.disabled = false; b.classList.remove('busy'); } }); }
+    var fname = 'tile-tally-' + (kind === 'riichi' ? 'riichi' : 'hong-kong') + '-cheat-sheet.png';
+    drawCheatImage(kind).then(function (c) {
+      c.toBlob(function (blob) {
+        if (!blob) { done(); toast('Couldn’t make the image on this device.'); return; }
+        if (mode === 'download') { done(); downloadBlob(blob, fname); return; }
+        try {
+          var f = new File([blob], fname, { type: 'image/png' });
+          if (navigator.canShare && navigator.canShare({ files: [f] })) {
+            navigator.share({ files: [f], title: (kind === 'riichi' ? 'Riichi' : 'Hong Kong') + ' hands cheat sheet' })
+              .then(done, function (e) { done(); if (!e || e.name !== 'AbortError') showCheatImage(blob, fname); });
+            return;
+          }
+        } catch (e) { /* show the picture instead */ }
+        done(); showCheatImage(blob, fname);
+      }, 'image/png');
+    }, function () { done(); toast('Couldn’t make the image on this device.'); });
   }
   var cheatFrom = null;
   function closeCheat() {
+    closeCheatImg();
     var el = document.getElementById('cheat'); if (el) el.remove();
     document.body.style.overflow = '';
     document.removeEventListener('keydown', cheatKey);
     if (cheatFrom && document.contains(cheatFrom)) cheatFrom.focus(); cheatFrom = null;
   }
-  function cheatKey(e) { if (e.key === 'Escape') closeCheat(); }
+  function cheatKey(e) { if (e.key === 'Escape') { if (document.getElementById('cheatimg')) closeCheatImg(); else closeCheat(); } }
   function openCheat(kind) {
     if (document.getElementById('cheat')) return;
     cheatFrom = document.activeElement;
@@ -269,7 +508,8 @@
       h('div', { class: 'small cintro' }, rii ? 'Han add up. You need at least one yaku to win. Dora alone can’t win.' : 'Points add up. A hand needs the minimum set for the game before you can declare it.'),
       (rii ? cheatRii(G).map(function (x) { x.cap = 6; return x; }) : CHEAT_HK).map(cheatCard));
     var el = h('div', { class: 'sheet', id: 'cheat', role: 'dialog', 'aria-modal': 'true', 'aria-label': (rii ? 'Riichi' : 'Hong Kong') + ' hands cheat sheet' },
-      h('div', { class: 'sheet-h' }, h('strong', null, '🀄 Hands cheat sheet'), h('button', { class: 'btn small', id: 'cheatclose', onclick: closeCheat }, 'Close')),
+      h('div', { class: 'sheet-h' }, h('strong', null, '🀄 Hands cheat sheet'),
+        h('div', { class: 'hbtns' }, iconBtn('cheatshare', 'Share cheat sheet as an image', 'share', function () { cheatImage(kind, 'share'); }, 'primary'), iconBtn('cheatdl', 'Download cheat sheet image', 'download', function () { cheatImage(kind, 'download'); }), iconBtn('cheatclose', 'Close cheat sheet', 'close', closeCheat))),
       body);
     document.body.appendChild(el);
     document.body.style.overflow = 'hidden';
