@@ -74,6 +74,7 @@
     groupIncludesPungs: true,
     currency: '$',
     useMoney: false,
+    leavePenalty: 2,
     pay: { mode: 'linear', unit: 1, base: 1, every: 1, table: {} }
   };
 
@@ -237,9 +238,30 @@
   function replay(session) {
     var st = { dealer: session.startDealer || 0, roundWind: 0, rotation: 0, handNo: 1, repeats: 0, matchOver: false, matchNo: 1 };
     var totals = [0, 0, 0, 0], entries = [];
+    /* who sat where at the start: a seat that was later swapped started with the player who left it */
+    var names = [0, 1, 2, 3].map(function (i) {
+      var sw = session.hands.filter(function (r) { return r.type === 'swap' && r.seat === i; })[0];
+      return sw ? sw.from : (session.players || [])[i];
+    });
+    var people = names.map(function (n, i) { return { name: n, seat: i, total: 0, hands: 0, wins: 0, left: false }; });
+    var cur = people.slice();
     session.hands.forEach(function (rec) {
       var ctx = { dealer: st.dealer, roundWind: st.roundWind, handNo: st.handNo, repeats: st.repeats, matchNo: st.matchNo, matchOver: st.matchOver };
-      var entry = { rec: rec, ctx: ctx, deltas: [0, 0, 0, 0], valid: true, errors: [] };
+      var entry = { rec: rec, ctx: ctx, deltas: [0, 0, 0, 0], valid: true, errors: [], names: cur.map(function (p) { return p.name; }) };
+      if (rec.type === 'swap') {
+        entry.kind = 'swap';
+        var set = Object.assign({}, rec.settings || session.settings || DEFAULT_SETTINGS, { useMoney: !!(session.settings && session.settings.useMoney) });
+        var P = Math.max(0, Number(rec.penalty) || 0), V = set.useMoney ? pointValue(P, set) : round2(P), sd = rec.seat;
+        var d = [V, V, V, V]; d[sd] = round2(-3 * V);
+        entry.deltas = d; entry.penaltyEach = V;
+        d.forEach(function (x, i) { totals[i] = round2(totals[i] + x); });
+        var gone = cur[sd]; gone.total = totals[sd]; gone.left = true; gone.afterHand = st.handNo - 1;
+        var fresh = { name: rec.to, seat: sd, total: 0, hands: 0, wins: 0, left: false };
+        people.push(fresh); cur[sd] = fresh; totals[sd] = 0;
+        entry.totalsAfter = totals.slice();
+        entries.push(entry);
+        return;
+      }
       if (rec.type === 'newMatch') {
         entry.kind = 'match';
         st.roundWind = 0; st.rotation = 0; st.repeats = 0; st.matchOver = false; st.matchNo++;
@@ -262,6 +284,10 @@
       entry.deltas.forEach(function (d, i) { totals[i] = round2(totals[i] + d); });
       entry.totalsAfter = totals.slice();
       entry.advanced = advance;
+      if (rec.type === 'draw' || entry.valid) {
+        cur.forEach(function (p) { p.hands++; });
+        if (rec.type !== 'draw' && cur[rec.winner]) cur[rec.winner].wins++;
+      }
       if (advance) {
         st.dealer = (st.dealer + 1) % 4; st.rotation++; st.repeats = 0;
         if (st.rotation === 4) {
@@ -272,7 +298,8 @@
       st.handNo++;
       entries.push(entry);
     });
-    return { state: st, totals: totals, entries: entries };
+    cur.forEach(function (p, i) { p.total = totals[i]; });
+    return { state: st, totals: totals, entries: entries, people: people };
   }
 
   function settleUp(totals) {
