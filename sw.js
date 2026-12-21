@@ -1,5 +1,5 @@
 /* Tile Tally service worker: caches the app so it opens offline. Bump VERSION when files change. */
-var VERSION = 'tile-tally-v4';
+var VERSION = 'tile-tally-v5';
 var SLOW_MS = 3000; /* on a weak connection, show the saved copy after this long */
 var FILES = ['./', 'index.html', 'style.css', 'engine.js', 'riichi.js', 'app.js', 'manifest.webmanifest',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/maskable-512.png', 'icons/apple-touch-icon.png', 'icons/favicon-32.png', 'icons/dragon.png', 'icons/dragon-green.png'];

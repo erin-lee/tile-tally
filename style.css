@@ -379,3 +379,48 @@ textarea.exp{width:100%;font:12px/1.35 ui-monospace,SFMono-Regular,Menlo,Consola
 .hrow.swaprow{border-style:dashed}
 .swapcard .rchip.rname{border:1.5px solid var(--line);border-radius:12px;background:var(--card)}
 .swapcard .rchip.rname.on{background:var(--on);border-color:var(--on)}
+
+/* player picker bottom sheet */
+.pk{position:fixed;inset:0;z-index:60;display:flex;flex-direction:column;justify-content:flex-end}
+.pk-scrim{position:absolute;inset:0;background:rgba(20,40,25,.45)}
+.pk-panel{position:relative;background:var(--bg);border-radius:20px 20px 0 0;max-height:82vh;display:flex;flex-direction:column;gap:8px;padding:12px 14px calc(14px + env(safe-area-inset-bottom));max-width:560px;width:100%;margin:0 auto;box-shadow:0 -8px 30px rgba(0,0,0,.2)}
+.pk-h{display:flex;justify-content:space-between;align-items:center}
+.pk-q{width:100%}
+.pk-list{overflow:auto;-webkit-overflow-scrolling:touch;display:flex;flex-direction:column;gap:6px;min-height:120px;padding-bottom:4px}
+.pk-sec{font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--mute);margin:6px 2px 0}
+.pk-row{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;text-align:left;background:var(--card);border:1.5px solid var(--line);border-radius:12px;padding:11px 14px;font:inherit;font-weight:600;color:var(--ink);cursor:pointer}
+.pk-row:disabled{opacity:.5;cursor:default}
+.pk-row.pk-add{border-style:dashed;color:var(--g2)}
+.slotpick{background:none;border:0;box-shadow:none;padding:6px 0;font:inherit;text-align:left;color:var(--mute);font-size:14px;cursor:pointer;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.slotpick.has{font-weight:700;font-size:16px;color:var(--ink)}
+.swapcard .slotpick{display:block;width:100%;background:var(--card);border:1.5px solid var(--line);border-radius:12px;padding:11px 14px}
+input[type=search]{width:100%;padding:11px 12px;border-radius:12px;border:1.5px solid var(--line);background:var(--card);-webkit-appearance:none;appearance:none}
+.slotpick::after{content:' ▾';color:var(--mute);font-size:12px;font-weight:600}
+.rulescard .smallsw label,.rulescard .smallsw{font-size:14px}
+.rulescard .smallsw input{transform:scale(.9)}
+
+/* cheat sheet: compact (smaller type, tighter rows) */
+#cheat .cintro{font-size:12px}
+#cheat .cheatsec{padding:7px 10px 3px;border-radius:13px}
+#cheat .cheatsec>h3{font-size:11.5px;letter-spacing:.6px;margin:1px 0 2px}
+#cheat .cheatsec .cnote{font-size:11.5px;line-height:1.25;margin:0 0 2px}
+#cheat .crow{padding:5px 0}
+#cheat .ctop{gap:6px}
+#cheat .cheatsec .cname{font-size:13px}
+#cheat .czh{font-size:11.5px}
+#cheat .cpts{font-size:11px;padding:1px 8px}
+#cheat .cheatsec .ctag{font-size:10px;padding:0 6px}
+#cheat .cdesc{font-size:11.5px;line-height:1.25;margin-top:1px}
+
+/* cheat sheet: smaller still */
+#cheat .cintro{font-size:11px}
+#cheat .cheatsec{padding:6px 9px 2px;border-radius:12px}
+#cheat .cheatsec>h3{font-size:10.5px;letter-spacing:.5px;margin:1px 0 1px}
+#cheat .cheatsec .cnote{font-size:10.5px;line-height:1.2;margin:0 0 1px}
+#cheat .crow{padding:4px 0}
+#cheat .ctop{gap:5px}
+#cheat .cheatsec .cname{font-size:12px}
+#cheat .czh{font-size:10.5px}
+#cheat .cpts{font-size:10px;padding:1px 7px}
+#cheat .cheatsec .ctag{font-size:9.5px;padding:0 5px}
+#cheat .cdesc{font-size:10.5px;line-height:1.2;margin-top:0}
